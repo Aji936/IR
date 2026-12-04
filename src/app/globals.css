@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f1f5f9;
+  --foreground: #0f172a;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==================== EXACT A4 LANDSCAPE PRINT STYLES ==================== */
+@page {
+  size: A4 landscape;
+  margin: 5mm;
+}
+
+.ir-sheet {
+  background: #ffffff;
+  color: #000000;
+  font-family: Arial, Helvetica, sans-serif;
+  width: 287mm;
+  box-sizing: border-box;
+  border: 1.8px solid #000000;
+}
+
+.ir-sheet table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.ir-sheet th,
+.ir-sheet td {
+  border: 0.75px dotted #000000;
+  padding: 1px 2.5px;
+  line-height: 1.12;
+  vertical-align: middle;
+}
+
+.ir-solid-border {
+  border: 0.9px solid #000000 !important;
+}
+
+.ir-solid-top {
+  border-top: 1px solid #000000 !important;
+}
+
+.ir-solid-left {
+  border-left: 1px solid #000000 !important;
+}
+
+.ir-thick-bottom {
+  border-bottom: 1.25px solid #000000 !important;
+}
+
+.ir-thick-right {
+  border-right: 1.25px solid #000000 !important;
+}
+
+.ir-circle-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #000000;
+  border-radius: 9999px;
+  min-width: 16px;
+  height: 14px;
+  padding: 0 3px;
+  font-weight: 700;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .ir-sheet {
+    width: 287mm !important;
+    max-width: 287mm !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+}

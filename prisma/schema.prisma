@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model PartTemplate {
+  id               String            @id @default(cuid())
+  registerNo       String
+  revisionNo       String            @default("00")
+  effectiveDate    String
+  partName         String
+  partNo           String
+  gradeMaterial    String
+  color            String
+  modelCustomer    String
+  moldNo           String
+  cavityCount      Int               @default(4)
+  logoUrl          String?           @default("/images/templates/company-logo-kepi.png")
+  drawingUrl       String?
+  specDrawingUrl   String?
+  docNo            String            @default("QP 8.2.4/A1")
+  docRevisionNo    String            @default("01")
+  docEffectiveDate String            @default("01-sep-04")
+  engPreparedName  String?
+  engPreparedSign  String?
+  engCheckedName   String?
+  engCheckedSign   String?
+  engApprovedName  String?
+  engApprovedSign  String?
+  isActive         Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  appearanceItems  AppearanceItem[]
+  materialItems    MaterialItem[]
+  revisions        PartRevision[]
+  measurementItems MeasurementItem[]
+  inspections      InspectionRecord[]
+}
+
+model AppearanceItem {
+  id        String       @id @default(cuid())
+  partId    String
+  sortOrder Int          @default(0)
+  itemNo    String
+  item      String
+  limit     String
+  part      PartTemplate @relation(fields: [partId], references: [id], onDelete: Cascade)
+}
+
+model MaterialItem {
+  id            String       @id @default(cuid())
+  partId        String
+  sortOrder     Int          @default(0)
+  itemNo        String
+  item          String
+  specification String
+  part          PartTemplate @relation(fields: [partId], references: [id], onDelete: Cascade)
+}
+
+model PartRevision {
+  id          String       @id @default(cuid())
+  partId      String
+  sortOrder   Int          @default(0)
+  revNo       String
+  revDate     String
+  description String
+  by          String
+  part        PartTemplate @relation(fields: [partId], references: [id], onDelete: Cascade)
+}
+
+model MeasurementItem {
+  id            String       @id @default(cuid())
+  partId        String
+  sortOrder     Int          @default(0)
+  itemLabel     String
+  itemName      String?
+  symbol        String?
+  itemType      String       @default("NUMERIC")
+  basic         String
+  tolUpper      String?
+  tolLower      String?
+  toleranceMax  String
+  toleranceMin  String
+  instrumentUse String
+  equipmentNo   String
+  part          PartTemplate @relation(fields: [partId], references: [id], onDelete: Cascade)
+}
+
+model InspectionRecord {
+  id                String       @id @default(cuid())
+  partId            String
+  part              PartTemplate @relation(fields: [partId], references: [id], onDelete: Cascade)
+  productionDate    String
+  inspectionDate    String
+  inspectionTime    String
+  machineNo         String
+  shift             String
+  sampleAs          String       @default("MASS_PROD")
+  materialLotNo     String
+  temperature       String
+  humidity          String
+  samplingTime      String
+  remark            String?
+  overallResult     String       @default("PENDING")
+  inspectedByName   String?
+  inspectedBySign   String?
+  checkedByName     String?
+  checkedBySign     String?
+  approvedByName    String?
+  approvedBySign    String?
+  engPreparedName   String?
+  engPreparedSign   String?
+  engCheckedName    String?
+  engCheckedSign    String?
+  engApprovedName   String?
+  engApprovedSign   String?
+  appearanceResults String       @default("{}")
+  materialResults   String       @default("{}")
+  measurementValues String       @default("{}")
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}

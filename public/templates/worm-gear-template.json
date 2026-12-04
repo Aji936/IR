@@ -1,0 +1,239 @@
+{
+  "registerNo": "IR.INJ.009.24",
+  "revisionNo": "02",
+  "effectiveDate": "17-Apr-25",
+  "partName": "WORM GEAR",
+  "partNo": "D1D-0100-10",
+  "gradeMaterial": "DURACON M90-44",
+  "color": "NC",
+  "modelCustomer": "TILT MECHA / JKEI",
+  "moldNo": "JV-K167",
+  "cavityCount": 4,
+  "logoUrl": "/images/templates/company-logo-kepi.png",
+  "drawingUrl": "/images/templates/worm-gear-checkpoint-drawing.png",
+  "specDrawingUrl": "/images/templates/worm-gear-gear-spec.png",
+  "docNo": "QP 8.2.4/A1",
+  "docRevisionNo": "01",
+  "docEffectiveDate": "01-sep-04",
+  "engPreparedName": "Eng",
+  "engCheckedName": "QC",
+  "engApprovedName": "QA",
+  "appearanceItems": [
+    {
+      "sortOrder": 1,
+      "itemNo": "1",
+      "item": "Flashing",
+      "limit": "Max 0.05"
+    },
+    {
+      "sortOrder": 2,
+      "itemNo": "2",
+      "item": "Dented",
+      "limit": "Free"
+    },
+    {
+      "sortOrder": 3,
+      "itemNo": "3",
+      "item": "Gas Burn",
+      "limit": "Free"
+    },
+    {
+      "sortOrder": 4,
+      "itemNo": "4",
+      "item": "Cracking",
+      "limit": "Free"
+    },
+    {
+      "sortOrder": 5,
+      "itemNo": "5",
+      "item": "Gate Long",
+      "limit": "Max 0.1"
+    },
+    {
+      "sortOrder": 6,
+      "itemNo": "6",
+      "item": "Weld Line",
+      "limit": "Free"
+    },
+    {
+      "sortOrder": 7,
+      "itemNo": "7",
+      "item": "Broken",
+      "limit": "Free"
+    },
+    {
+      "sortOrder": 8,
+      "itemNo": "8",
+      "item": "Black Spot",
+      "limit": "Free"
+    },
+    {
+      "sortOrder": 9,
+      "itemNo": "9",
+      "item": "Short Mold",
+      "limit": "Free"
+    },
+    {
+      "sortOrder": 10,
+      "itemNo": "10",
+      "item": "Shink Mark",
+      "limit": "Free"
+    }
+  ],
+  "materialItems": [
+    {
+      "sortOrder": 1,
+      "itemNo": "1",
+      "item": "Material Name",
+      "specification": "DURACON"
+    },
+    {
+      "sortOrder": 2,
+      "itemNo": "2",
+      "item": "Grade",
+      "specification": "M90-44"
+    },
+    {
+      "sortOrder": 3,
+      "itemNo": "3",
+      "item": "Color",
+      "specification": "NATURAL"
+    },
+    {
+      "sortOrder": 4,
+      "itemNo": "4",
+      "item": "Material Mixing Ratio",
+      "specification": "V : 100%"
+    }
+  ],
+  "revisions": [
+    {
+      "sortOrder": 1,
+      "revNo": "01",
+      "revDate": "24-03-25",
+      "description": "Additional characteristic",
+      "by": "Eng"
+    },
+    {
+      "sortOrder": 2,
+      "revNo": "02",
+      "revDate": "17-Apr-25",
+      "description": "Modification Change Part No (D1D-0100-00 to D1D-0100-10)",
+      "by": "Eng"
+    }
+  ],
+  "measurementItems": [
+    {
+      "sortOrder": 1,
+      "itemLabel": "1",
+      "itemName": "Total Length (14.3 ±0.05)",
+      "symbol": "STAR",
+      "itemType": "NUMERIC",
+      "basic": "14.3",
+      "tolUpper": "+0.05",
+      "tolLower": "-0.05",
+      "toleranceMax": "14.35",
+      "toleranceMin": "14.25",
+      "instrumentUse": "DM",
+      "equipmentNo": "QC 00 DM"
+    },
+    {
+      "sortOrder": 2,
+      "itemLabel": "2",
+      "itemName": "Deff Of center (Runout 0.05 X)",
+      "symbol": "STAR",
+      "itemType": "NUMERIC",
+      "basic": "Deff Of center",
+      "tolUpper": null,
+      "tolLower": null,
+      "toleranceMax": "0.05",
+      "toleranceMin": "0.00",
+      "instrumentUse": "DI",
+      "equipmentNo": "QC 0 DI"
+    },
+    {
+      "sortOrder": 3,
+      "itemLabel": "3",
+      "itemName": "Tip Circle Dia Ø 5.7 (0 / -0.05)",
+      "symbol": "STAR",
+      "itemType": "NUMERIC",
+      "basic": "Ø 5.7",
+      "tolUpper": "0",
+      "tolLower": "-0.05",
+      "toleranceMax": "5.70",
+      "toleranceMin": "5.65",
+      "instrumentUse": "DM",
+      "equipmentNo": "QC 00 DM"
+    },
+    {
+      "sortOrder": 4,
+      "itemLabel": "4 ( a )",
+      "itemName": "Rotating Torque (Use PG Ø 1.505)",
+      "symbol": "WHEEL",
+      "itemType": "NUMERIC",
+      "basic": "Rotating Torque ( Use PG Ø 1.505 )",
+      "tolUpper": null,
+      "tolLower": null,
+      "toleranceMax": "-",
+      "toleranceMin": "29.4 mN.m",
+      "instrumentUse": "TG",
+      "equipmentNo": "QC 00 TG"
+    },
+    {
+      "sortOrder": 5,
+      "itemLabel": "4 ( b )",
+      "itemName": "Insert Force (Use PG Ø 1.505)",
+      "symbol": "WHEEL",
+      "itemType": "NUMERIC",
+      "basic": "Insert Force ( Use PG Ø 1.505 )",
+      "tolUpper": null,
+      "tolLower": null,
+      "toleranceMax": "70 N",
+      "toleranceMin": "40 N",
+      "instrumentUse": "PP",
+      "equipmentNo": "QC 00 PP"
+    },
+    {
+      "sortOrder": 6,
+      "itemLabel": "4 ( c )",
+      "itemName": "Insert Force (Use PG Ø 1.51)",
+      "symbol": "WHEEL",
+      "itemType": "NUMERIC",
+      "basic": "Insert Force ( Use PG Ø 1.51 )",
+      "tolUpper": null,
+      "tolLower": null,
+      "toleranceMax": "80 N",
+      "toleranceMin": "-",
+      "instrumentUse": "PP",
+      "equipmentNo": "QC 00 PP"
+    },
+    {
+      "sortOrder": 7,
+      "itemLabel": "5 ( Go )",
+      "itemName": "Inner Bore Ø 1.5 (-0.03/-0.06) Go",
+      "symbol": null,
+      "itemType": "ATTRIBUTE",
+      "basic": "Ø 1.5",
+      "tolUpper": "-0.03",
+      "tolLower": "-0.06",
+      "toleranceMax": "1.47",
+      "toleranceMin": "1.44",
+      "instrumentUse": "PG",
+      "equipmentNo": "QC 0 PG"
+    },
+    {
+      "sortOrder": 8,
+      "itemLabel": "5 ( Stop )",
+      "itemName": "Inner Bore Ø 1.5 (-0.03/-0.06) Stop",
+      "symbol": null,
+      "itemType": "ATTRIBUTE",
+      "basic": "Ø 1.5",
+      "tolUpper": "-0.03",
+      "tolLower": "-0.06",
+      "toleranceMax": "1.47",
+      "toleranceMin": "1.44",
+      "instrumentUse": "PG",
+      "equipmentNo": "QC 0 PG"
+    }
+  ]
+}

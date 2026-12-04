@@ -1,0 +1,440 @@
+import { PrismaClient } from "@prisma/client";
+import fs from "fs";
+import path from "path";
+
+const prisma = new PrismaClient();
+
+const WORM_GEAR_TEMPLATE = {
+  registerNo: "IR.INJ.009.24",
+  revisionNo: "02",
+  effectiveDate: "17-Apr-25",
+  partName: "WORM GEAR",
+  partNo: "D1D-0100-10",
+  gradeMaterial: "DURACON M90-44",
+  color: "NC",
+  modelCustomer: "TILT MECHA / JKEI",
+  moldNo: "JV-K167",
+  cavityCount: 4,
+  logoUrl: "/images/templates/company-logo-kepi.png",
+  drawingUrl: "/images/templates/worm-gear-checkpoint-drawing.png",
+  specDrawingUrl: "/images/templates/worm-gear-gear-spec.png",
+  docNo: "QP 8.2.4/A1",
+  docRevisionNo: "01",
+  docEffectiveDate: "01-sep-04",
+  engPreparedName: "Eng",
+  engCheckedName: "QC",
+  engApprovedName: "QA",
+  appearanceItems: [
+    { sortOrder: 1, itemNo: "1", item: "Flashing", limit: "Max 0.05" },
+    { sortOrder: 2, itemNo: "2", item: "Dented", limit: "Free" },
+    { sortOrder: 3, itemNo: "3", item: "Gas Burn", limit: "Free" },
+    { sortOrder: 4, itemNo: "4", item: "Cracking", limit: "Free" },
+    { sortOrder: 5, itemNo: "5", item: "Gate Long", limit: "Max 0.1" },
+    { sortOrder: 6, itemNo: "6", item: "Weld Line", limit: "Free" },
+    { sortOrder: 7, itemNo: "7", item: "Broken", limit: "Free" },
+    { sortOrder: 8, itemNo: "8", item: "Black Spot", limit: "Free" },
+    { sortOrder: 9, itemNo: "9", item: "Short Mold", limit: "Free" },
+    { sortOrder: 10, itemNo: "10", item: "Shink Mark", limit: "Free" },
+  ],
+  materialItems: [
+    { sortOrder: 1, itemNo: "1", item: "Material Name", specification: "DURACON" },
+    { sortOrder: 2, itemNo: "2", item: "Grade", specification: "M90-44" },
+    { sortOrder: 3, itemNo: "3", item: "Color", specification: "NATURAL" },
+    { sortOrder: 4, itemNo: "4", item: "Material Mixing Ratio", specification: "V : 100%" },
+  ],
+  revisions: [
+    {
+      sortOrder: 1,
+      revNo: "01",
+      revDate: "24-03-25",
+      description: "Additional characteristic",
+      by: "Eng",
+    },
+    {
+      sortOrder: 2,
+      revNo: "02",
+      revDate: "17-Apr-25",
+      description: "Modification Change Part No (D1D-0100-00 to D1D-0100-10)",
+      by: "Eng",
+    },
+  ],
+  measurementItems: [
+    {
+      sortOrder: 1,
+      itemLabel: "1",
+      itemName: "Total Length (14.3 ±0.05)",
+      symbol: "STAR",
+      itemType: "NUMERIC",
+      basic: "14.3",
+      tolUpper: "+0.05",
+      tolLower: "-0.05",
+      toleranceMax: "14.35",
+      toleranceMin: "14.25",
+      instrumentUse: "DM",
+      equipmentNo: "QC 00 DM",
+    },
+    {
+      sortOrder: 2,
+      itemLabel: "2",
+      itemName: "Deff Of center (Runout 0.05 X)",
+      symbol: "STAR",
+      itemType: "NUMERIC",
+      basic: "Deff Of center",
+      tolUpper: null,
+      tolLower: null,
+      toleranceMax: "0.05",
+      toleranceMin: "0.00",
+      instrumentUse: "DI",
+      equipmentNo: "QC 0 DI",
+    },
+    {
+      sortOrder: 3,
+      itemLabel: "3",
+      itemName: "Tip Circle Dia Ø 5.7 (0 / -0.05)",
+      symbol: "STAR",
+      itemType: "NUMERIC",
+      basic: "Ø 5.7",
+      tolUpper: "0",
+      tolLower: "-0.05",
+      toleranceMax: "5.70",
+      toleranceMin: "5.65",
+      instrumentUse: "DM",
+      equipmentNo: "QC 00 DM",
+    },
+    {
+      sortOrder: 4,
+      itemLabel: "4 ( a )",
+      itemName: "Rotating Torque (Use PG Ø 1.505)",
+      symbol: "WHEEL",
+      itemType: "NUMERIC",
+      basic: "Rotating Torque ( Use PG Ø 1.505 )",
+      tolUpper: null,
+      tolLower: null,
+      toleranceMax: "-",
+      toleranceMin: "29.4 mN.m",
+      instrumentUse: "TG",
+      equipmentNo: "QC 00 TG",
+    },
+    {
+      sortOrder: 5,
+      itemLabel: "4 ( b )",
+      itemName: "Insert Force (Use PG Ø 1.505)",
+      symbol: "WHEEL",
+      itemType: "NUMERIC",
+      basic: "Insert Force ( Use PG Ø 1.505 )",
+      tolUpper: null,
+      tolLower: null,
+      toleranceMax: "70 N",
+      toleranceMin: "40 N",
+      instrumentUse: "PP",
+      equipmentNo: "QC 00 PP",
+    },
+    {
+      sortOrder: 6,
+      itemLabel: "4 ( c )",
+      itemName: "Insert Force (Use PG Ø 1.51)",
+      symbol: "WHEEL",
+      itemType: "NUMERIC",
+      basic: "Insert Force ( Use PG Ø 1.51 )",
+      tolUpper: null,
+      tolLower: null,
+      toleranceMax: "80 N",
+      toleranceMin: "-",
+      instrumentUse: "PP",
+      equipmentNo: "QC 00 PP",
+    },
+    {
+      sortOrder: 7,
+      itemLabel: "5 ( Go )",
+      itemName: "Inner Bore Ø 1.5 (-0.03/-0.06) Go",
+      symbol: null,
+      itemType: "ATTRIBUTE",
+      basic: "Ø 1.5",
+      tolUpper: "-0.03",
+      tolLower: "-0.06",
+      toleranceMax: "1.47",
+      toleranceMin: "1.44",
+      instrumentUse: "PG",
+      equipmentNo: "QC 0 PG",
+    },
+    {
+      sortOrder: 8,
+      itemLabel: "5 ( Stop )",
+      itemName: "Inner Bore Ø 1.5 (-0.03/-0.06) Stop",
+      symbol: null,
+      itemType: "ATTRIBUTE",
+      basic: "Ø 1.5",
+      tolUpper: "-0.03",
+      tolLower: "-0.06",
+      toleranceMax: "1.47",
+      toleranceMin: "1.44",
+      instrumentUse: "PG",
+      equipmentNo: "QC 0 PG",
+    },
+  ],
+};
+
+async function main() {
+  console.log("Writing Master JSON template & re-seeding exact Worm Gear.xlsx data...");
+
+  // Export reusable JSON template snapshot
+  const templateDir = path.resolve(process.cwd(), "public", "templates");
+  fs.mkdirSync(templateDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(templateDir, "worm-gear-template.json"),
+    JSON.stringify(WORM_GEAR_TEMPLATE, null, 2),
+    "utf-8"
+  );
+
+  // Clean existing seeded WORM GEAR to replace with 100% exact Excel-extracted spec
+  await prisma.partTemplate.deleteMany({
+    where: { registerNo: "IR.INJ.009.24" },
+  });
+
+  // 1. EXACT PART FROM Worm Gear.xlsx: WORM GEAR (D1D-0100-10)
+  const wormGear = await prisma.partTemplate.create({
+    data: {
+      registerNo: WORM_GEAR_TEMPLATE.registerNo,
+      revisionNo: WORM_GEAR_TEMPLATE.revisionNo,
+      effectiveDate: WORM_GEAR_TEMPLATE.effectiveDate,
+      partName: WORM_GEAR_TEMPLATE.partName,
+      partNo: WORM_GEAR_TEMPLATE.partNo,
+      gradeMaterial: WORM_GEAR_TEMPLATE.gradeMaterial,
+      color: WORM_GEAR_TEMPLATE.color,
+      modelCustomer: WORM_GEAR_TEMPLATE.modelCustomer,
+      moldNo: WORM_GEAR_TEMPLATE.moldNo,
+      cavityCount: WORM_GEAR_TEMPLATE.cavityCount,
+      logoUrl: WORM_GEAR_TEMPLATE.logoUrl,
+      drawingUrl: WORM_GEAR_TEMPLATE.drawingUrl,
+      specDrawingUrl: WORM_GEAR_TEMPLATE.specDrawingUrl,
+      docNo: WORM_GEAR_TEMPLATE.docNo,
+      docRevisionNo: WORM_GEAR_TEMPLATE.docRevisionNo,
+      docEffectiveDate: WORM_GEAR_TEMPLATE.docEffectiveDate,
+      engPreparedName: WORM_GEAR_TEMPLATE.engPreparedName,
+      engCheckedName: WORM_GEAR_TEMPLATE.engCheckedName,
+      engApprovedName: WORM_GEAR_TEMPLATE.engApprovedName,
+      appearanceItems: { create: WORM_GEAR_TEMPLATE.appearanceItems },
+      materialItems: { create: WORM_GEAR_TEMPLATE.materialItems },
+      revisions: { create: WORM_GEAR_TEMPLATE.revisions },
+      measurementItems: { create: WORM_GEAR_TEMPLATE.measurementItems },
+    },
+    include: {
+      appearanceItems: true,
+      materialItems: true,
+      measurementItems: true,
+    },
+  });
+
+  // 2. Ensure 2nd sample part exists for testing 17+ dynamic switching
+  const existingSecond = await prisma.partTemplate.findFirst({
+    where: { registerNo: "IR.INJ.014.24" },
+  });
+  if (!existingSecond) {
+    await prisma.partTemplate.create({
+      data: {
+        registerNo: "IR.INJ.014.24",
+        revisionNo: "01",
+        effectiveDate: "12-Aug-24",
+        partName: "HELICAL GEAR SUB-ASSY",
+        partNo: "H2G-0240-05",
+        gradeMaterial: "PA66-GF30",
+        color: "BLACK",
+        modelCustomer: "K2SA / HONDA",
+        moldNo: "JV-M204",
+        cavityCount: 2,
+        logoUrl: "/images/templates/company-logo-kepi.png",
+        drawingUrl: "/uploads/drawings/helical-gear-h2g-0240-05.png",
+        docNo: "QP 8.2.4/A1",
+        docRevisionNo: "01",
+        docEffectiveDate: "01-sep-04",
+        engPreparedName: "Eng",
+        engCheckedName: "QC",
+        engApprovedName: "QA",
+        appearanceItems: {
+          create: [
+            { sortOrder: 1, itemNo: "1", item: "Flashing", limit: "Max 0.08" },
+            { sortOrder: 2, itemNo: "2", item: "Silver Streak", limit: "Free" },
+            { sortOrder: 3, itemNo: "3", item: "Short Mold", limit: "Free" },
+            { sortOrder: 4, itemNo: "4", item: "Burn Mark", limit: "Free" },
+            { sortOrder: 5, itemNo: "5", item: "Warpage", limit: "Max 0.10" },
+          ],
+        },
+        materialItems: {
+          create: [
+            { sortOrder: 1, itemNo: "1", item: "Material Name", specification: "PA66 + 30% GF" },
+            { sortOrder: 2, itemNo: "2", item: "Grade", specification: "CM3001G-30" },
+            { sortOrder: 3, itemNo: "3", item: "Color", specification: "BLACK" },
+            { sortOrder: 4, itemNo: "4", item: "Material Mixing Ratio", specification: "V : 100%" },
+          ],
+        },
+        revisions: {
+          create: [
+            { sortOrder: 1, revNo: "00", revDate: "05-May-24", description: "Initial Release", by: "Eng" },
+          ],
+        },
+        measurementItems: {
+          create: [
+            {
+              sortOrder: 1,
+              itemLabel: "1",
+              itemName: "Outer Diameter",
+              symbol: "STAR",
+              itemType: "NUMERIC",
+              basic: "Ø 38.0",
+              tolUpper: "+0.08",
+              tolLower: "-0.08",
+              toleranceMax: "38.08",
+              toleranceMin: "37.92",
+              instrumentUse: "DM",
+              equipmentNo: "QC 00 DM",
+            },
+            {
+              sortOrder: 2,
+              itemLabel: "2",
+              itemName: "Inner Diameter",
+              symbol: "STAR",
+              itemType: "NUMERIC",
+              basic: "Ø 12.0",
+              tolUpper: "+0.04",
+              tolLower: "0",
+              toleranceMax: "12.04",
+              toleranceMin: "12.00",
+              instrumentUse: "DI",
+              equipmentNo: "QC 0 DI",
+            },
+            {
+              sortOrder: 3,
+              itemLabel: "3",
+              itemName: "Overall Height",
+              itemType: "NUMERIC",
+              basic: "22.5",
+              tolUpper: "+0.06",
+              tolLower: "-0.06",
+              toleranceMax: "22.56",
+              toleranceMin: "22.44",
+              instrumentUse: "DM",
+              equipmentNo: "QC 00 DM",
+            },
+            {
+              sortOrder: 4,
+              itemLabel: "4 ( Go )",
+              itemName: "Bore Plug Gauge Go",
+              itemType: "ATTRIBUTE",
+              basic: "Ø 12.0",
+              toleranceMax: "12.04",
+              toleranceMin: "12.00",
+              instrumentUse: "PG",
+              equipmentNo: "QC 0 PG",
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  // 3. SEED SAMPLE COMPLETED RECORD FOR EXACT WORM GEAR
+  const appResults: Record<string, "OK" | "NG"> = {};
+  for (const a of wormGear.appearanceItems) appResults[a.id] = "OK";
+
+  const matResults: Record<string, "OK" | "NG"> = {};
+  for (const m of wormGear.materialItems) matResults[m.id] = "OK";
+
+  const mItems = wormGear.measurementItems.sort((a, b) => a.sortOrder - b.sortOrder);
+  const sampleGrid: Record<string, { n1: string; n2: string }[]> = {
+    "1": [
+      { n1: "14.31", n2: "14.30" },
+      { n1: "14.29", n2: "14.32" },
+      { n1: "14.30", n2: "14.35" }, // D (upper limit)
+      { n1: "14.28", n2: "14.31" },
+    ],
+    "2": [
+      { n1: "0.02", n2: "0.02" },
+      { n1: "0.03", n2: "0.02" },
+      { n1: "0.02", n2: "0.01" },
+      { n1: "0.03", n2: "0.02" },
+    ],
+    "3": [
+      { n1: "5.68", n2: "5.67" },
+      { n1: "5.69", n2: "5.68" },
+      { n1: "5.67", n2: "5.68" },
+      { n1: "5.65", n2: "5.68" }, // D (lower limit)
+    ],
+    "4 ( a )": [
+      { n1: "34.5", n2: "33.8" },
+      { n1: "35.0", n2: "34.2" },
+      { n1: "32.8", n2: "33.4" },
+      { n1: "34.0", n2: "33.5" },
+    ],
+    "4 ( b )": [
+      { n1: "52", n2: "54" },
+      { n1: "55", n2: "53" },
+      { n1: "51", n2: "56" },
+      { n1: "54", n2: "52" },
+    ],
+    "4 ( c )": [
+      { n1: "64", n2: "66" },
+      { n1: "65", n2: "63" },
+      { n1: "67", n2: "65" },
+      { n1: "64", n2: "66" },
+    ],
+    "5 ( Go )": [
+      { n1: "OK", n2: "OK" },
+      { n1: "OK", n2: "OK" },
+      { n1: "OK", n2: "OK" },
+      { n1: "OK", n2: "OK" },
+    ],
+    "5 ( Stop )": [
+      { n1: "OK", n2: "OK" },
+      { n1: "OK", n2: "OK" },
+      { n1: "OK", n2: "OK" },
+      { n1: "OK", n2: "OK" },
+    ],
+  };
+
+  const measurementValues: Record<string, Record<string, { n1: string; n2: string }>> = {};
+  for (const mi of mItems) {
+    const rows = sampleGrid[mi.itemLabel] ?? [];
+    measurementValues[mi.id] = {};
+    for (let c = 1; c <= 4; c++) {
+      measurementValues[mi.id][String(c)] = rows[c - 1] ?? { n1: "", n2: "" };
+    }
+  }
+
+  await prisma.inspectionRecord.create({
+    data: {
+      partId: wormGear.id,
+      productionDate: "2026-12-04",
+      inspectionDate: "2026-12-04",
+      inspectionTime: "08:45",
+      machineNo: "INJ-12",
+      shift: "1",
+      sampleAs: "MASS_PROD",
+      materialLotNo: "DRM90-250417-A",
+      temperature: "24.5 °C",
+      humidity: "54 %",
+      samplingTime: "08:30",
+      remark: "All appearance, material & Cav 1-4 dimensional checks OK per IR.INJ.009.24 Rev.02.",
+      overallResult: "OK",
+      inspectedByName: "Operator QC",
+      checkedByName: "LIA (QC)",
+      approvedByName: "IWAN (QA)",
+      engPreparedName: "Eng",
+      engCheckedName: "QC",
+      engApprovedName: "QA",
+      appearanceResults: JSON.stringify(appResults),
+      materialResults: JSON.stringify(matResults),
+      measurementValues: JSON.stringify(measurementValues),
+    },
+  });
+
+  console.log("Re-seeded exact WORM GEAR (IR.INJ.009.24 Rev.02) & sample inspection record!");
+}
+
+main()
+  .catch((e) => {
+    console.error("Seed error:", e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Inspection Record</string>
+    <string name="title_activity_main">Inspection Record</string>
+    <string name="package_name">com.kepi.inspectionrecord</string>
+    <string name="custom_url_scheme">com.kepi.inspectionrecord</string>
+</resources>

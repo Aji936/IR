@@ -12,10 +12,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ==================== EXACT A4 LANDSCAPE PRINT STYLES ==================== */
+/* ==================== EXACT A4 LANDSCAPE 1-PAGE PRINT STYLES ==================== */
 @page {
   size: A4 landscape;
-  margin: 5mm;
+  margin: 4mm;
 }
 
 .ir-sheet {
@@ -112,10 +112,18 @@ body {
   html,
   body {
     background: #ffffff !important;
+    width: 289mm !important;
+    height: 201mm !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: hidden !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   .no-print {
@@ -125,16 +133,28 @@ body {
   .print-container {
     padding: 0 !important;
     margin: 0 !important;
-    overflow: visible !important;
+    width: 289mm !important;
+    height: 201mm !important;
+    overflow: hidden !important;
     background: #ffffff !important;
   }
 
   .ir-sheet {
-    width: 287mm !important;
-    max-width: 287mm !important;
+    width: 289mm !important;
+    max-width: 289mm !important;
+    max-height: 200mm !important;
     margin: 0 auto !important;
+    overflow: hidden !important;
     box-shadow: none !important;
+    page-break-before: avoid !important;
+    page-break-after: avoid !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
+  }
+
+  .ir-sheet th,
+  .ir-sheet td {
+    padding: 0.8px 2px !important;
+    line-height: 1.08 !important;
   }
 }

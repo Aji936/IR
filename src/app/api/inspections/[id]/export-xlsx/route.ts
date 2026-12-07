@@ -10,7 +10,7 @@ const DOTTED: ExcelJS.Border = { style: "dotted", color: { argb: "FF000000" } };
 const THIN: ExcelJS.Border = { style: "thin", color: { argb: "FF000000" } };
 const MEDIUM: ExcelJS.Border = { style: "medium", color: { argb: "FF000000" } };
 
-const ALL_THIN: Partial<ExcelJS.Borders> = {
+const ALL_DOTTED: Partial<ExcelJS.Borders> = {
   top: DOTTED,
   left: DOTTED,
   bottom: DOTTED,
@@ -26,7 +26,7 @@ const HEADER_FILL: ExcelJS.Fill = {
 const SUBHEADER_FILL: ExcelJS.Fill = {
   type: "pattern",
   pattern: "solid",
-  fgColor: { argb: "FFF1F5F9" },
+  fgColor: { argb: "FFF8FAFC" },
 };
 
 const NG_FILL: ExcelJS.Fill = {
@@ -47,13 +47,34 @@ const OK_FILL: ExcelJS.Fill = {
   fgColor: { argb: "FFDCFCE7" },
 };
 
+const STAMP_OK_FILL: ExcelJS.Fill = {
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: "FFEFF6FF" },
+};
+
+function formatTimeColon(val: string | null | undefined): string {
+  if (!val) return "";
+  return val.trim().replace(/^(\d{1,2})\.(\d{2})$/, "$1:$2");
+}
+
+function colToLetter(col: number): string {
+  let letter = "";
+  let n = col;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    letter = String.fromCharCode(65 + rem) + letter;
+    n = Math.floor((n - 1) / 26);
+  }
+  return letter;
+}
+
 function resolveLocalImage(urlOrData: string | null | undefined): {
   buffer: Buffer;
   extension: "png" | "jpeg";
 } | null {
   if (!urlOrData) return null;
 
-  // Base64 Data URL (e.g. canvas signature)
   if (urlOrData.startsWith("data:image/")) {
     const match = urlOrData.match(/^data:image\/(png|jpeg|jpg);base64,(.+)$/i);
     if (!match) return null;
@@ -61,7 +82,6 @@ function resolveLocalImage(urlOrData: string | null | undefined): {
     return { buffer: Buffer.from(match[2], "base64"), extension: ext };
   }
 
-  // Local path (/uploads/..., /images/..., or /api/files/...)
   let fullPath = "";
   const publicRoot = path.resolve(process.cwd(), "public");
   if (urlOrData.startsWith("/uploads/") || urlOrData.startsWith("/images/")) {
@@ -93,12 +113,18 @@ function applyBoxBorder(
   c1: number,
   r2: number,
   c2: number,
-  borderStyle: Partial<ExcelJS.Borders> = ALL_THIN
+  inner: Partial<ExcelJS.Borders> = ALL_DOTTED,
+  outer: ExcelJS.Border = THIN
 ) {
   for (let r = r1; r <= r2; r++) {
     for (let c = c1; c <= c2; c++) {
       const cell = ws.getCell(r, c);
-      cell.border = { ...cell.border, ...borderStyle };
+      cell.border = {
+        top: r === r1 ? outer : inner.top,
+        bottom: r === r2 ? outer : inner.bottom,
+        left: c === c1 ? outer : inner.left,
+        right: c === c2 ? outer : inner.right,
+      };
     }
   }
 }
@@ -132,78 +158,85 @@ export async function GET(
     const materialResults = safeJsonParse<ChecklistResultsMap>(record.materialResults, {});
     const measurementValues = safeJsonParse<MeasurementValuesMap>(record.measurementValues, {});
 
+    const activeCavityCount = record.cavityCount ?? part.cavityCount;
+    const activeModelCustomer = record.modelCustomer || part.modelCustomer;
+    const activeMoldNo = record.moldNo || part.moldNo;
+    const activeGradeMaterial = record.gradeMaterial || part.gradeMaterial;
+    const formattedInspTime = formatTimeColon(record.inspectionTime);
+    const formattedSamplingTime = formatTimeColon(record.samplingTime);
+
     const wb = new ExcelJS.Workbook();
     wb.creator = "QA-QC Inspection Record System";
     wb.created = new Date();
 
     const ws = wb.addWorksheet("INSPECTION RECORD", {
+      views: [{ showGridLines: false }],
       pageSetup: {
         paperSize: 9, // A4
         orientation: "landscape",
         fitToPage: true,
         fitToWidth: 1,
         fitToHeight: 1,
+        horizontalCentered: true,
+        verticalCentered: true,
         margins: {
-          left: 0.2,
-          right: 0.2,
-          top: 0.2,
-          bottom: 0.2,
-          header: 0.1,
-          footer: 0.1,
+          left: 0.16,
+          right: 0.16,
+          top: 0.16,
+          bottom: 0.16,
+          header: 0.08,
+          footer: 0.08,
         },
       },
     });
 
-    const activeCavityCount = record.cavityCount ?? part.cavityCount;
-    const activeModelCustomer = record.modelCustomer || part.modelCustomer;
-    const activeMoldNo = record.moldNo || part.moldNo;
-    const activeGradeMaterial = record.gradeMaterial || part.gradeMaterial;
-
-    // Fit all measurement items cleanly in 1 full A4 Landscape frame
+    // Dynamic grid: 3 left label cols + measurement slots (min 10 so right stacked tables fit comfortably)
     const measCount = Math.max(10, part.measurementItems.length);
     const totalCols = 3 + measCount;
-    const rightTableStart = totalCols - 5; // 6 columns for right stacked tables
+    const rightTableStart = totalCols - 5; // 6 cols on right (~32% width matching Web/PDF!)
 
-    // Column widths — compress 4(a), 4(b), 4(c), 5(Go), 5(Stop) for crisp 1-frame layout
-    ws.getColumn(1).width = 5.5;
-    ws.getColumn(2).width = 8;
-    ws.getColumn(3).width = 7.5;
+    // Column widths (compress 4(a), 4(b), 4(c), 5(Go), 5(Stop) for crisp 1-frame fit)
+    ws.getColumn(1).width = 4.5;
+    ws.getColumn(2).width = 7.5;
+    ws.getColumn(3).width = 6.5;
     for (let c = 4; c <= totalCols; c++) {
       const mItem = part.measurementItems[c - 4];
       const norm = (mItem?.itemLabel ?? "").replace(/\s+/g, "").toLowerCase();
       if (norm.startsWith("5(") || norm.includes("go") || norm.includes("stop")) {
-        ws.getColumn(c).width = 7.8;
+        ws.getColumn(c).width = 7.6;
       } else if (norm.startsWith("4(")) {
-        ws.getColumn(c).width = 8.6;
+        ws.getColumn(c).width = 8.8;
+      } else if (!mItem) {
+        ws.getColumn(c).width = 7.2;
       } else {
-        ws.getColumn(c).width = 10;
+        ws.getColumn(c).width = 10.2;
       }
     }
 
     const baseFont: Partial<ExcelJS.Font> = { name: "Arial", size: 8 };
 
     // ==================== 1. HEADER ATAS (ROWS 1-3) ====================
-    ws.getRow(1).height = 17;
-    ws.getRow(2).height = 17;
-    ws.getRow(3).height = 17;
+    ws.getRow(1).height = 16;
+    ws.getRow(2).height = 16;
+    ws.getRow(3).height = 16;
 
-    // Left Logo Box (Cols 1-3) — Embed REAL extracted KEPI logo!
+    // Left Logo Box (Cols 1-3)
     ws.mergeCells(1, 1, 3, 3);
     const logoImg = resolveLocalImage(part.logoUrl || "/images/templates/company-logo-kepi.png");
     if (logoImg) {
       const logoId = wb.addImage({ buffer: logoImg.buffer as never, extension: logoImg.extension });
       ws.addImage(logoId, {
-        tl: { col: 0.15, row: 0.15 },
-        br: { col: 2.85, row: 2.85 },
+        tl: { col: 0.15, row: 0.12 },
+        br: { col: 2.85, row: 2.88 },
       } as unknown as ExcelJS.ImageRange);
     } else {
       const logoCell = ws.getCell(1, 1);
-      logoCell.value = "INJECTION & QA-QC\nMANUFACTURING DEPT.";
-      logoCell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF0F172A" } };
-      logoCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      logoCell.value = "INJECTION & QA-QC";
+      logoCell.font = { name: "Arial", size: 9, bold: true };
+      logoCell.alignment = { horizontal: "center", vertical: "middle" };
     }
 
-    // Center Title (Cols 4 to totalCols - 4)
+    // Center Title
     const metaLabelCol = totalCols - 3;
     const metaValCol = totalCols - 1;
     ws.mergeCells(1, 4, 3, metaLabelCol - 1);
@@ -223,7 +256,7 @@ export async function GET(
       ws.mergeCells(r, metaLabelCol, r, metaValCol - 1);
       ws.mergeCells(r, metaValCol, r, totalCols);
       const lCell = ws.getCell(r, metaLabelCol);
-      lCell.value = label;
+      lCell.value = `${label} :`;
       lCell.font = { ...baseFont, bold: true };
       lCell.fill = SUBHEADER_FILL;
       lCell.alignment = { vertical: "middle", horizontal: "left" };
@@ -234,9 +267,14 @@ export async function GET(
       vCell.alignment = { vertical: "middle", horizontal: "center" };
     });
     applyBoxBorder(ws, 1, 1, 3, totalCols);
+    // Solid divider between Logo / Title / Meta
+    for (let r = 1; r <= 3; r++) {
+      ws.getCell(r, 3).border = { ...ws.getCell(r, 3).border, right: THIN };
+      ws.getCell(r, metaLabelCol - 1).border = { ...ws.getCell(r, metaLabelCol - 1).border, right: THIN };
+    }
 
-    // ==================== 2. BLOK INFORMASI PART (ROWS 4-7) ====================
-    for (let r = 4; r <= 7; r++) ws.getRow(r).height = 17;
+    // ==================== 2. BLOK INFORMASI PART + CHECKED/APPROVED (ROWS 4-7) ====================
+    for (let r = 4; r <= 7; r++) ws.getRow(r).height = 15.5;
 
     const infoLeftRows: [string, string][] = [
       ["Part Name", part.partName],
@@ -248,7 +286,7 @@ export async function GET(
       ["Model/Customer", activeModelCustomer],
       ["Production Date", record.productionDate],
       ["Inspection date", record.inspectionDate],
-      ["Inspection Time", record.inspectionTime],
+      ["Inspection Time", formattedInspTime],
     ];
     const infoRightRows: [string, string][] = [
       ["Mold No.", activeMoldNo],
@@ -259,19 +297,18 @@ export async function GET(
 
     const signCheckedCol = totalCols - 1;
     const signApprovedCol = totalCols;
+    const rightInfoValEnd = signCheckedCol - 1;
 
     for (let i = 0; i < 4; i++) {
       const r = 4 + i;
-      // Left block: Col 1-2 label, Col 3-4 val
       ws.mergeCells(r, 1, r, 2);
       ws.mergeCells(r, 3, r, 4);
       ws.getCell(r, 1).value = infoLeftRows[i][0];
       ws.getCell(r, 1).font = { ...baseFont, bold: true };
       ws.getCell(r, 1).fill = SUBHEADER_FILL;
       ws.getCell(r, 3).value = infoLeftRows[i][1];
-      ws.getCell(r, 3).font = { ...baseFont, bold: i === 0 };
+      ws.getCell(r, 3).font = { ...baseFont, bold: i <= 1 };
 
-      // Mid block: Col 5-6 label, Col 7-8 val
       ws.mergeCells(r, 5, r, 6);
       ws.mergeCells(r, 7, r, 8);
       ws.getCell(r, 5).value = infoMidRows[i][0];
@@ -280,16 +317,15 @@ export async function GET(
       ws.getCell(r, 7).value = infoMidRows[i][1];
       ws.getCell(r, 7).font = baseFont;
 
-      // Right info block: Col 9-10 label, Col 11-(signCheckedCol-1) val
       ws.mergeCells(r, 9, r, 10);
-      if (signCheckedCol - 1 > 11) {
-        ws.mergeCells(r, 11, r, signCheckedCol - 1);
+      if (rightInfoValEnd > 11) {
+        ws.mergeCells(r, 11, r, rightInfoValEnd);
       }
       ws.getCell(r, 9).value = infoRightRows[i][0];
       ws.getCell(r, 9).font = { ...baseFont, bold: true };
       ws.getCell(r, 9).fill = SUBHEADER_FILL;
       ws.getCell(r, 11).value = infoRightRows[i][1];
-      ws.getCell(r, 11).font = baseFont;
+      ws.getCell(r, 11).font = { ...baseFont, bold: i === 0 };
 
       for (const colIdx of [1, 3, 5, 7, 9, 11]) {
         ws.getCell(r, colIdx).alignment = { vertical: "middle", horizontal: "left" };
@@ -298,12 +334,12 @@ export async function GET(
 
     // Checked by & Approved by boxes
     ws.getCell(4, signCheckedCol).value = "Checked by";
-    ws.getCell(4, signCheckedCol).font = { ...baseFont, bold: true };
+    ws.getCell(4, signCheckedCol).font = { name: "Arial", size: 7.5, bold: true };
     ws.getCell(4, signCheckedCol).fill = HEADER_FILL;
     ws.getCell(4, signCheckedCol).alignment = { horizontal: "center", vertical: "middle" };
 
     ws.getCell(4, signApprovedCol).value = "Approved by";
-    ws.getCell(4, signApprovedCol).font = { ...baseFont, bold: true };
+    ws.getCell(4, signApprovedCol).font = { name: "Arial", size: 7.5, bold: true };
     ws.getCell(4, signApprovedCol).fill = HEADER_FILL;
     ws.getCell(4, signApprovedCol).alignment = { horizontal: "center", vertical: "middle" };
 
@@ -311,11 +347,11 @@ export async function GET(
     ws.mergeCells(5, signApprovedCol, 6, signApprovedCol);
 
     ws.getCell(7, signCheckedCol).value = record.checkedByName ?? "";
-    ws.getCell(7, signCheckedCol).font = { name: "Arial", size: 7.5 };
+    ws.getCell(7, signCheckedCol).font = { name: "Arial", size: 7, bold: true };
     ws.getCell(7, signCheckedCol).alignment = { horizontal: "center", vertical: "middle" };
 
     ws.getCell(7, signApprovedCol).value = record.approvedByName ?? "";
-    ws.getCell(7, signApprovedCol).font = { name: "Arial", size: 7.5 };
+    ws.getCell(7, signApprovedCol).font = { name: "Arial", size: 7, bold: true };
     ws.getCell(7, signApprovedCol).alignment = { horizontal: "center", vertical: "middle" };
 
     const checkedSignImg = resolveLocalImage(record.checkedBySign);
@@ -336,8 +372,13 @@ export async function GET(
     }
 
     applyBoxBorder(ws, 4, 1, 7, totalCols);
+    for (let r = 4; r <= 7; r++) {
+      for (const divCol of [4, 8, rightInfoValEnd, signCheckedCol]) {
+        ws.getCell(r, divCol).border = { ...ws.getCell(r, divCol).border, right: THIN };
+      }
+    }
 
-    // ==================== 3. MIDDLE SECTION (CHECK POINT + 4 RIGHT TABLES) ====================
+    // ==================== 3 & 4. MIDDLE SPLIT (EXACT MATCH TO WEB/PDF & WORM GEAR.XLSX) ====================
     const midStartRow = 8;
     let curRightRow = midStartRow;
 
@@ -351,86 +392,85 @@ export async function GET(
     // 3A. APPEARANCE CHECK
     ws.mergeCells(curRightRow, rColNo, curRightRow, totalCols);
     ws.getCell(curRightRow, rColNo).value = "APPEARANCE CHECK";
-    ws.getCell(curRightRow, rColNo).font = { ...baseFont, bold: true };
+    ws.getCell(curRightRow, rColNo).font = { name: "Arial", size: 7.5, bold: true };
     ws.getCell(curRightRow, rColNo).fill = HEADER_FILL;
     ws.getCell(curRightRow, rColNo).alignment = { horizontal: "center", vertical: "middle" };
-    ws.getRow(curRightRow).height = 15;
+    ws.getRow(curRightRow).height = 13.5;
     curRightRow++;
 
     ws.getCell(curRightRow, rColNo).value = "No";
     ws.mergeCells(curRightRow, rColItemStart, curRightRow, rColItemEnd);
     ws.getCell(curRightRow, rColItemStart).value = "Item";
-    if (rColOk - 1 > rColSpec) {
-      ws.mergeCells(curRightRow, rColSpec, curRightRow, rColOk - 1);
-    }
+    if (rColOk - 1 > rColSpec) ws.mergeCells(curRightRow, rColSpec, curRightRow, rColOk - 1);
     ws.getCell(curRightRow, rColSpec).value = "Limit";
-    ws.getCell(curRightRow, rColOk).value = "OK";
-    ws.getCell(curRightRow, rColNg).value = "NG";
+    ws.mergeCells(curRightRow, rColOk, curRightRow, rColNg);
+    ws.getCell(curRightRow, rColOk).value = "Result";
     for (let c = rColNo; c <= totalCols; c++) {
-      ws.getCell(curRightRow, c).font = { name: "Arial", size: 7.5, bold: true };
+      ws.getCell(curRightRow, c).font = { name: "Arial", size: 7, bold: true };
       ws.getCell(curRightRow, c).fill = SUBHEADER_FILL;
       ws.getCell(curRightRow, c).alignment = { horizontal: "center", vertical: "middle" };
     }
-    ws.getRow(curRightRow).height = 14;
+    ws.getRow(curRightRow).height = 12.5;
     curRightRow++;
 
-    const appRows = part.appearanceItems.length > 0 ? part.appearanceItems : [];
-    for (const app of appRows) {
+    for (const app of part.appearanceItems) {
       const status = appearanceResults[app.id] ?? "";
       ws.getCell(curRightRow, rColNo).value = app.itemNo;
       ws.getCell(curRightRow, rColNo).alignment = { horizontal: "center", vertical: "middle" };
       ws.mergeCells(curRightRow, rColItemStart, curRightRow, rColItemEnd);
       ws.getCell(curRightRow, rColItemStart).value = app.item;
       ws.getCell(curRightRow, rColItemStart).alignment = { horizontal: "left", vertical: "middle" };
-      if (rColOk - 1 > rColSpec) {
-        ws.mergeCells(curRightRow, rColSpec, curRightRow, rColOk - 1);
-      }
+      if (rColOk - 1 > rColSpec) ws.mergeCells(curRightRow, rColSpec, curRightRow, rColOk - 1);
       ws.getCell(curRightRow, rColSpec).value = app.limit;
       ws.getCell(curRightRow, rColSpec).alignment = { horizontal: "center", vertical: "middle" };
 
-      ws.getCell(curRightRow, rColOk).value = status === "OK" ? "✓" : "";
+      ws.getCell(curRightRow, rColOk).value = status === "OK" ? "◯ OK" : "OK";
       ws.getCell(curRightRow, rColOk).alignment = { horizontal: "center", vertical: "middle" };
-      ws.getCell(curRightRow, rColNg).value = status === "NG" ? "X" : "";
+      ws.getCell(curRightRow, rColNg).value = status === "NG" ? "◯ NG" : "NG";
       ws.getCell(curRightRow, rColNg).alignment = { horizontal: "center", vertical: "middle" };
 
       for (let c = rColNo; c <= totalCols; c++) {
-        ws.getCell(curRightRow, c).font = { name: "Arial", size: 7.5 };
+        ws.getCell(curRightRow, c).font = { name: "Arial", size: 7 };
       }
-      if (status === "OK") {
-        ws.getCell(curRightRow, rColOk).font = { name: "Arial", size: 8, bold: true, color: { argb: "FF15803D" } };
-      }
-      if (status === "NG") {
-        ws.getCell(curRightRow, rColNg).font = { name: "Arial", size: 8, bold: true, color: { argb: "FFB91C1C" } };
-        ws.getCell(curRightRow, rColNg).fill = NG_FILL;
-      }
-      ws.getRow(curRightRow).height = 14;
+      ws.getCell(curRightRow, rColOk).font =
+        status === "OK"
+          ? { name: "Arial", size: 7, bold: true, color: { argb: "FF000000" } }
+          : { name: "Arial", size: 6.5, color: { argb: "FF94A3B8" } };
+      if (status === "OK") ws.getCell(curRightRow, rColOk).fill = OK_FILL;
+
+      ws.getCell(curRightRow, rColNg).font =
+        status === "NG"
+          ? { name: "Arial", size: 7, bold: true, color: { argb: "FFB91C1C" } }
+          : { name: "Arial", size: 6.5, color: { argb: "FF94A3B8" } };
+      if (status === "NG") ws.getCell(curRightRow, rColNg).fill = NG_FILL;
+
+      ws.getRow(curRightRow).height = 12.5;
       curRightRow++;
     }
 
     // 3B. MATERIAL IDENTIFICATION
+    const matStartRow = curRightRow;
     ws.mergeCells(curRightRow, rColNo, curRightRow, totalCols);
     ws.getCell(curRightRow, rColNo).value = "MATERIAL IDENTIFICATION";
-    ws.getCell(curRightRow, rColNo).font = { ...baseFont, bold: true };
+    ws.getCell(curRightRow, rColNo).font = { name: "Arial", size: 7.5, bold: true };
     ws.getCell(curRightRow, rColNo).fill = HEADER_FILL;
     ws.getCell(curRightRow, rColNo).alignment = { horizontal: "center", vertical: "middle" };
-    ws.getRow(curRightRow).height = 15;
+    ws.getRow(curRightRow).height = 13.5;
     curRightRow++;
 
     ws.getCell(curRightRow, rColNo).value = "No";
     ws.mergeCells(curRightRow, rColItemStart, curRightRow, rColItemEnd);
     ws.getCell(curRightRow, rColItemStart).value = "Item";
-    if (rColOk - 1 > rColSpec) {
-      ws.mergeCells(curRightRow, rColSpec, curRightRow, rColOk - 1);
-    }
+    if (rColOk - 1 > rColSpec) ws.mergeCells(curRightRow, rColSpec, curRightRow, rColOk - 1);
     ws.getCell(curRightRow, rColSpec).value = "Specification";
-    ws.getCell(curRightRow, rColOk).value = "OK";
-    ws.getCell(curRightRow, rColNg).value = "NG";
+    ws.mergeCells(curRightRow, rColOk, curRightRow, rColNg);
+    ws.getCell(curRightRow, rColOk).value = "Result";
     for (let c = rColNo; c <= totalCols; c++) {
-      ws.getCell(curRightRow, c).font = { name: "Arial", size: 7.5, bold: true };
+      ws.getCell(curRightRow, c).font = { name: "Arial", size: 7, bold: true };
       ws.getCell(curRightRow, c).fill = SUBHEADER_FILL;
       ws.getCell(curRightRow, c).alignment = { horizontal: "center", vertical: "middle" };
     }
-    ws.getRow(curRightRow).height = 14;
+    ws.getRow(curRightRow).height = 12.5;
     curRightRow++;
 
     for (const mat of part.materialItems) {
@@ -440,49 +480,58 @@ export async function GET(
       ws.mergeCells(curRightRow, rColItemStart, curRightRow, rColItemEnd);
       ws.getCell(curRightRow, rColItemStart).value = mat.item;
       ws.getCell(curRightRow, rColItemStart).alignment = { horizontal: "left", vertical: "middle" };
-      if (rColOk - 1 > rColSpec) {
-        ws.mergeCells(curRightRow, rColSpec, curRightRow, rColOk - 1);
-      }
+      if (rColOk - 1 > rColSpec) ws.mergeCells(curRightRow, rColSpec, curRightRow, rColOk - 1);
       ws.getCell(curRightRow, rColSpec).value = mat.specification;
       ws.getCell(curRightRow, rColSpec).alignment = { horizontal: "left", vertical: "middle" };
-      ws.getCell(curRightRow, rColOk).value = status === "OK" ? "✓" : "";
+
+      ws.getCell(curRightRow, rColOk).value = status === "OK" ? "◯ OK" : "OK";
       ws.getCell(curRightRow, rColOk).alignment = { horizontal: "center", vertical: "middle" };
-      ws.getCell(curRightRow, rColNg).value = status === "NG" ? "X" : "";
+      ws.getCell(curRightRow, rColNg).value = status === "NG" ? "◯ NG" : "NG";
       ws.getCell(curRightRow, rColNg).alignment = { horizontal: "center", vertical: "middle" };
+
       for (let c = rColNo; c <= totalCols; c++) {
-        ws.getCell(curRightRow, c).font = { name: "Arial", size: 7.5 };
+        ws.getCell(curRightRow, c).font = { name: "Arial", size: 7 };
       }
-      if (status === "OK") {
-        ws.getCell(curRightRow, rColOk).font = { name: "Arial", size: 8, bold: true, color: { argb: "FF15803D" } };
-      }
-      if (status === "NG") {
-        ws.getCell(curRightRow, rColNg).font = { name: "Arial", size: 8, bold: true, color: { argb: "FFB91C1C" } };
-        ws.getCell(curRightRow, rColNg).fill = NG_FILL;
-      }
-      ws.getRow(curRightRow).height = 14;
+      ws.getCell(curRightRow, rColOk).font =
+        status === "OK"
+          ? { name: "Arial", size: 7, bold: true, color: { argb: "FF000000" } }
+          : { name: "Arial", size: 6.5, color: { argb: "FF94A3B8" } };
+      if (status === "OK") ws.getCell(curRightRow, rColOk).fill = OK_FILL;
+
+      ws.getCell(curRightRow, rColNg).font =
+        status === "NG"
+          ? { name: "Arial", size: 7, bold: true, color: { argb: "FFB91C1C" } }
+          : { name: "Arial", size: 6.5, color: { argb: "FF94A3B8" } };
+      if (status === "NG") ws.getCell(curRightRow, rColNg).fill = NG_FILL;
+
+      ws.getRow(curRightRow).height = 12.5;
       curRightRow++;
     }
 
-    // Material Resin Lot No row
-    ws.mergeCells(curRightRow, rColNo, curRightRow, rColItemEnd);
-    ws.getCell(curRightRow, rColNo).value = "Material Resin Lot No";
-    ws.getCell(curRightRow, rColNo).font = { name: "Arial", size: 7.5, bold: true };
-    ws.getCell(curRightRow, rColNo).fill = SUBHEADER_FILL;
-    ws.getCell(curRightRow, rColNo).alignment = { horizontal: "left", vertical: "middle" };
-    ws.mergeCells(curRightRow, rColSpec, curRightRow, totalCols);
-    ws.getCell(curRightRow, rColSpec).value = record.materialLotNo;
-    ws.getCell(curRightRow, rColSpec).font = { name: "Arial", size: 8, bold: true };
-    ws.getCell(curRightRow, rColSpec).alignment = { horizontal: "center", vertical: "middle" };
-    ws.getRow(curRightRow).height = 15;
+    // Material (Resin) Lot No row
+    ws.getCell(curRightRow, rColNo).value = String(part.materialItems.length + 1);
+    ws.getCell(curRightRow, rColNo).font = { name: "Arial", size: 7 };
+    ws.getCell(curRightRow, rColNo).alignment = { horizontal: "center", vertical: "middle" };
+    ws.mergeCells(curRightRow, rColItemStart, curRightRow, rColSpec);
+    ws.getCell(curRightRow, rColItemStart).value = "Material (Resin) Lot No:";
+    ws.getCell(curRightRow, rColItemStart).font = { name: "Arial", size: 7, bold: true };
+    ws.getCell(curRightRow, rColItemStart).fill = SUBHEADER_FILL;
+    ws.getCell(curRightRow, rColItemStart).alignment = { horizontal: "left", vertical: "middle" };
+    ws.mergeCells(curRightRow, rColOk, curRightRow, totalCols);
+    ws.getCell(curRightRow, rColOk).value = record.materialLotNo;
+    ws.getCell(curRightRow, rColOk).font = { name: "Arial", size: 7, bold: true };
+    ws.getCell(curRightRow, rColOk).alignment = { horizontal: "center", vertical: "middle" };
+    ws.getRow(curRightRow).height = 13.5;
     curRightRow++;
 
     // 3C. REVISION
+    const revStartRow = curRightRow;
     ws.mergeCells(curRightRow, rColNo, curRightRow, totalCols);
     ws.getCell(curRightRow, rColNo).value = "REVISION";
-    ws.getCell(curRightRow, rColNo).font = { ...baseFont, bold: true };
+    ws.getCell(curRightRow, rColNo).font = { name: "Arial", size: 7.5, bold: true };
     ws.getCell(curRightRow, rColNo).fill = HEADER_FILL;
     ws.getCell(curRightRow, rColNo).alignment = { horizontal: "center", vertical: "middle" };
-    ws.getRow(curRightRow).height = 15;
+    ws.getRow(curRightRow).height = 13.5;
     curRightRow++;
 
     ws.getCell(curRightRow, rColNo).value = "No";
@@ -491,14 +540,14 @@ export async function GET(
     ws.getCell(curRightRow, rColItemEnd).value = "Description";
     ws.getCell(curRightRow, rColNg).value = "By";
     for (let c = rColNo; c <= totalCols; c++) {
-      ws.getCell(curRightRow, c).font = { name: "Arial", size: 7.5, bold: true };
+      ws.getCell(curRightRow, c).font = { name: "Arial", size: 7, bold: true };
       ws.getCell(curRightRow, c).fill = SUBHEADER_FILL;
       ws.getCell(curRightRow, c).alignment = { horizontal: "center", vertical: "middle" };
     }
-    ws.getRow(curRightRow).height = 14;
+    ws.getRow(curRightRow).height = 12.5;
     curRightRow++;
 
-    const revRows = Math.max(2, part.revisions.length);
+    const revRows = Math.max(3, part.revisions.length);
     for (let idx = 0; idx < revRows; idx++) {
       const rev = part.revisions[idx];
       ws.getCell(curRightRow, rColNo).value = rev?.revNo ?? "";
@@ -511,47 +560,69 @@ export async function GET(
       ws.getCell(curRightRow, rColNg).value = rev?.by ?? "";
       ws.getCell(curRightRow, rColNg).alignment = { horizontal: "center", vertical: "middle" };
       for (let c = rColNo; c <= totalCols; c++) {
-        ws.getCell(curRightRow, c).font = { name: "Arial", size: 7.5 };
+        ws.getCell(curRightRow, c).font = { name: "Arial", size: 6.8 };
       }
-      ws.getRow(curRightRow).height = 14;
+      ws.getRow(curRightRow).height = 12.5;
       curRightRow++;
     }
 
-    // 3D. REMARK BOX
-    ws.mergeCells(curRightRow, rColNo, curRightRow + 1, totalCols);
-    ws.getCell(curRightRow, rColNo).value = `REMARK: ${record.remark ?? ""}`;
-    ws.getCell(curRightRow, rColNo).font = { name: "Arial", size: 7.5 };
-    ws.getCell(curRightRow, rColNo).alignment = { horizontal: "left", vertical: "top", wrapText: true };
-    ws.getRow(curRightRow).height = 16;
-    ws.getRow(curRightRow + 1).height = 16;
-    const midEndRow = curRightRow + 1;
+    // 3D. REMARK BOX (aligned cleanly to bottom of 3-row Env block on the left!)
+    const remarkStartRow = curRightRow;
+    const midEndRow = Math.max(remarkStartRow + 3, midStartRow + 22);
+    for (let r = remarkStartRow; r <= midEndRow; r++) {
+      ws.getRow(r).height = 14.5;
+    }
+    ws.mergeCells(remarkStartRow, rColNo, midEndRow, totalCols);
+    ws.getCell(remarkStartRow, rColNo).value = `REMARK: ${record.remark ?? ""}`;
+    ws.getCell(remarkStartRow, rColNo).font = { name: "Arial", size: 7 };
+    ws.getCell(remarkStartRow, rColNo).alignment = {
+      horizontal: "left",
+      vertical: "top",
+      wrapText: true,
+    };
 
-    // 3E. LEFT-CENTER CHECK POINT DRAWING BOX
-    const sampleMark = (target: string) => (record.sampleAs === target ? "☑" : "☐");
+    // 3E. LEFT-CENTER: CHECK POINT HEADER + VERTICAL SAMPLE AS + DUAL CAD DRAWINGS
+    const leftEndCol = rightTableStart - 1;
+    const envStartRow = midEndRow - 2; // 3 stacked rows at bottom of left block (Temperature, Humidity, Sampling Time)!
+
     ws.mergeCells(midStartRow, 1, midStartRow, 3);
     ws.getCell(midStartRow, 1).value = "Check point";
-    ws.getCell(midStartRow, 1).font = { ...baseFont, bold: true };
-    ws.getCell(midStartRow, 1).fill = HEADER_FILL;
+    ws.getCell(midStartRow, 1).font = { name: "Arial", size: 8.5, bold: true };
     ws.getCell(midStartRow, 1).alignment = { horizontal: "left", vertical: "middle" };
 
-    ws.mergeCells(midStartRow, 4, midStartRow, rightTableStart - 1);
-    ws.getCell(midStartRow, 4).value = `Sample as:   ${sampleMark("START_UP")} Start Up    ${sampleMark("MASS_PROD")} Mass Prod.    ${sampleMark("END")} End`;
-    ws.getCell(midStartRow, 4).font = { name: "Arial", size: 8, bold: true };
-    ws.getCell(midStartRow, 4).fill = SUBHEADER_FILL;
-    ws.getCell(midStartRow, 4).alignment = { horizontal: "right", vertical: "middle" };
+    // Vertical Sample as box at top-right of Check point (exact match to Worm Gear.xlsx & Web/PDF!)
+    const sampleMark = (target: string) => (record.sampleAs === target ? "☑" : "☐");
+    ws.mergeCells(midStartRow, leftEndCol - 2, midStartRow + 2, leftEndCol - 2);
+    ws.getCell(midStartRow, leftEndCol - 2).value = "Sample as:";
+    ws.getCell(midStartRow, leftEndCol - 2).font = { name: "Arial", size: 7.5, bold: true };
+    ws.getCell(midStartRow, leftEndCol - 2).alignment = { horizontal: "right", vertical: "top" };
 
-    ws.mergeCells(midStartRow + 1, 1, midEndRow, rightTableStart - 1);
+    ws.mergeCells(midStartRow, leftEndCol - 1, midStartRow, leftEndCol);
+    ws.getCell(midStartRow, leftEndCol - 1).value = `${sampleMark("START_UP")} Start Up`;
+    ws.mergeCells(midStartRow + 1, leftEndCol - 1, midStartRow + 1, leftEndCol);
+    ws.getCell(midStartRow + 1, leftEndCol - 1).value = `${sampleMark("MASS_PROD")} Mass Prod.`;
+    ws.mergeCells(midStartRow + 2, leftEndCol - 1, midStartRow + 2, leftEndCol);
+    ws.getCell(midStartRow + 2, leftEndCol - 1).value = `${sampleMark("END")} End`;
+    for (let r = midStartRow; r <= midStartRow + 2; r++) {
+      ws.getCell(r, leftEndCol - 1).font = { name: "Arial", size: 7.5, bold: true };
+      ws.getCell(r, leftEndCol - 1).alignment = { horizontal: "left", vertical: "middle" };
+    }
+
+    // Main drawing canvas region (midStartRow+3 .. envStartRow-1)
+    const drawTopRow = midStartRow + 1;
+    const drawBotRow = envStartRow - 1;
     const drawingImg = resolveLocalImage(part.drawingUrl);
     const specImg = resolveLocalImage(part.specDrawingUrl);
+
     if (drawingImg && specImg) {
-      const midSplitRow = Math.floor((midStartRow + 1 + midEndRow) / 2);
+      const splitRow = Math.floor((drawTopRow + drawBotRow) / 2) + 1;
       const imgId1 = wb.addImage({
         buffer: drawingImg.buffer as never,
         extension: drawingImg.extension,
       });
       ws.addImage(imgId1, {
-        tl: { col: 0.15, row: midStartRow + 0.15 },
-        br: { col: rightTableStart - 1 - 0.15, row: midSplitRow },
+        tl: { col: 0.15, row: midStartRow + 0.8 },
+        br: { col: leftEndCol - 0.2, row: splitRow - 0.1 },
       } as unknown as ExcelJS.ImageRange);
 
       const imgId2 = wb.addImage({
@@ -559,8 +630,8 @@ export async function GET(
         extension: specImg.extension,
       });
       ws.addImage(imgId2, {
-        tl: { col: 1.5, row: midSplitRow + 0.1 },
-        br: { col: rightTableStart - 1 - 0.15, row: midEndRow - 0.15 },
+        tl: { col: 1.4, row: splitRow + 0.05 },
+        br: { col: leftEndCol - 0.15, row: envStartRow - 1 - 0.1 },
       } as unknown as ExcelJS.ImageRange);
     } else if (drawingImg) {
       const imgId = wb.addImage({
@@ -568,121 +639,144 @@ export async function GET(
         extension: drawingImg.extension,
       });
       ws.addImage(imgId, {
-        tl: { col: 0.15, row: midStartRow + 0.15 },
-        br: { col: rightTableStart - 1 - 0.15, row: midEndRow - 0.15 },
+        tl: { col: 0.2, row: midStartRow + 0.8 },
+        br: { col: leftEndCol - 0.2, row: envStartRow - 1 - 0.15 },
       } as unknown as ExcelJS.ImageRange);
-    } else {
-      ws.getCell(midStartRow + 1, 1).value = "(No Check Point Drawing Uploaded)";
-      ws.getCell(midStartRow + 1, 1).alignment = { horizontal: "center", vertical: "middle" };
-      ws.getCell(midStartRow + 1, 1).font = { name: "Arial", size: 9, italic: true, color: { argb: "FF64748B" } };
     }
 
-    applyBoxBorder(ws, midStartRow, 1, midEndRow, totalCols);
+    // 4. EXACT 3-ROW STACKED ENV BLOCK (Temperature / Humidity / Sampling Time + Inspected by + Digital Stamp Result)
+    const envRows: [string, string][] = [
+      ["Temperature", record.temperature],
+      ["Humidity", record.humidity],
+      ["Sampling Time", formattedSamplingTime],
+    ];
+    envRows.forEach(([label, val], idx) => {
+      const r = envStartRow + idx;
+      ws.mergeCells(r, 1, r, 2);
+      ws.getCell(r, 1).value = label;
+      ws.getCell(r, 1).font = { name: "Arial", size: 7.5, bold: true };
+      ws.getCell(r, 1).fill = SUBHEADER_FILL;
+      ws.getCell(r, 1).alignment = { horizontal: "left", vertical: "middle" };
 
-    // ==================== 4. BARIS KONDISI LINGKUNGAN ====================
-    const envRow = midEndRow + 1;
-    ws.getRow(envRow).height = 28;
-    ws.mergeCells(envRow, 1, envRow, 2);
-    ws.getCell(envRow, 1).value = "Temperature";
-    ws.getCell(envRow, 1).font = { ...baseFont, bold: true };
-    ws.getCell(envRow, 1).fill = SUBHEADER_FILL;
-    ws.getCell(envRow, 3).value = record.temperature;
-    ws.getCell(envRow, 3).font = baseFont;
-    ws.getCell(envRow, 3).alignment = { horizontal: "center", vertical: "middle" };
+      ws.getCell(r, 3).value = val;
+      ws.getCell(r, 3).font = { name: "Arial", size: 7.5, bold: true };
+      ws.getCell(r, 3).alignment = { horizontal: "center", vertical: "middle" };
+    });
 
-    ws.getCell(envRow, 4).value = "Humidity";
-    ws.getCell(envRow, 4).font = { ...baseFont, bold: true };
-    ws.getCell(envRow, 4).fill = SUBHEADER_FILL;
-    ws.getCell(envRow, 5).value = record.humidity;
-    ws.getCell(envRow, 5).font = baseFont;
-    ws.getCell(envRow, 5).alignment = { horizontal: "center", vertical: "middle" };
+    // Inspected by (cols 4..5, 3 rows merged)
+    const inspStartCol = 4;
+    const inspEndCol = Math.max(5, Math.floor((4 + leftEndCol) / 2));
+    const resStartCol = inspEndCol + 1;
 
-    ws.mergeCells(envRow, 6, envRow, 7);
-    ws.getCell(envRow, 6).value = "Sampling Time";
-    ws.getCell(envRow, 6).font = { ...baseFont, bold: true };
-    ws.getCell(envRow, 6).fill = SUBHEADER_FILL;
-    ws.getCell(envRow, 8).value = record.samplingTime;
-    ws.getCell(envRow, 8).font = baseFont;
-    ws.getCell(envRow, 8).alignment = { horizontal: "center", vertical: "middle" };
+    ws.mergeCells(envStartRow, inspStartCol, envStartRow, inspEndCol);
+    ws.getCell(envStartRow, inspStartCol).value = "Inspected by :";
+    ws.getCell(envStartRow, inspStartCol).font = { name: "Arial", size: 7, bold: true };
+    ws.getCell(envStartRow, inspStartCol).alignment = { horizontal: "left", vertical: "middle" };
 
-    ws.mergeCells(envRow, 9, envRow, 10);
-    ws.getCell(envRow, 9).value = "Inspected by :";
-    ws.getCell(envRow, 9).font = { ...baseFont, bold: true };
-    ws.getCell(envRow, 9).fill = SUBHEADER_FILL;
-
-    const resultLabelCol = totalCols - 1;
-    if (resultLabelCol - 1 >= 11) {
-      ws.mergeCells(envRow, 11, envRow, resultLabelCol - 1);
-    }
-    ws.getCell(envRow, 11).value = record.inspectedByName ?? "";
-    ws.getCell(envRow, 11).font = { ...baseFont, bold: true };
-    ws.getCell(envRow, 11).alignment = { horizontal: "center", vertical: "middle" };
-
-    ws.getCell(envRow, resultLabelCol).value = "Result :";
-    ws.getCell(envRow, resultLabelCol).font = { ...baseFont, bold: true };
-    ws.getCell(envRow, resultLabelCol).fill = HEADER_FILL;
-    ws.getCell(envRow, resultLabelCol).alignment = { horizontal: "center", vertical: "middle" };
-
-    const stampLabel =
-      record.overallResult === "OK"
-        ? `OK / PASSED\n${record.inspectionDate} • ${record.inspectedByName || "QC"}`
-        : record.overallResult === "NG"
-          ? `NG / HOLD\n${record.inspectionDate} • ${record.inspectedByName || "QC"}`
-          : "PENDING";
-    const stampColor =
-      record.overallResult === "NG" ? "FFB91C1C" : record.overallResult === "OK" ? "FF1D4ED8" : "FF475569";
-
-    ws.getCell(envRow, totalCols).value = stampLabel;
-    ws.getCell(envRow, totalCols).font = {
-      name: "Arial",
-      size: 7.5,
-      bold: true,
-      color: { argb: stampColor },
-    };
-    ws.getCell(envRow, totalCols).fill =
-      record.overallResult === "NG" ? NG_FILL : record.overallResult === "OK" ? OK_FILL : SUBHEADER_FILL;
-    ws.getCell(envRow, totalCols).alignment = {
+    ws.mergeCells(envStartRow + 1, inspStartCol, midEndRow, inspEndCol);
+    ws.getCell(envStartRow + 1, inspStartCol).value = record.inspectedByName ?? "";
+    ws.getCell(envStartRow + 1, inspStartCol).font = { name: "Arial", size: 8, bold: true };
+    ws.getCell(envStartRow + 1, inspStartCol).alignment = {
       horizontal: "center",
-      vertical: "middle",
-      wrapText: true,
+      vertical: "bottom",
     };
 
-    applyBoxBorder(ws, envRow, 1, envRow, totalCols);
-    // Double-border digital stamp frame on Result cell
-    const doubleStampBorder: ExcelJS.Border = { style: "double", color: { argb: stampColor } };
-    ws.getCell(envRow, totalCols).border = {
-      top: doubleStampBorder,
-      bottom: doubleStampBorder,
-      left: doubleStampBorder,
-      right: doubleStampBorder,
-    };
+    const inspSignImg = resolveLocalImage(record.inspectedBySign);
+    if (inspSignImg) {
+      const imgId = wb.addImage({
+        buffer: inspSignImg.buffer as never,
+        extension: inspSignImg.extension,
+      });
+      ws.addImage(imgId, {
+        tl: { col: inspStartCol - 1 + 0.15, row: envStartRow + 0.2 },
+        br: { col: inspEndCol - 0.15, row: midEndRow - 0.45 },
+      } as unknown as ExcelJS.ImageRange);
+    }
 
-    // ==================== 5. TABEL PENGUKURAN BAWAH ====================
-    const measStartRow = envRow + 1;
-    const specHeaders: { label: string; getter: (m: (typeof part.measurementItems)[number]) => string; fill?: ExcelJS.Fill }[] = [
+    // Result : + Official QA-QC Digital Stamp (cols resStartCol..leftEndCol, 3 rows merged!)
+    const isOK = record.overallResult === "OK";
+    const isNG = record.overallResult === "NG";
+    const stampColor = isNG ? "FFB91C1C" : isOK ? "FF1D4ED8" : "FF475569";
+    const stampText = isOK
+      ? `QA-QC INJECTION\nOK / PASSED\n${record.inspectionDate} • ${record.inspectedByName || "INSPECTOR"}`
+      : isNG
+        ? `QUALITY HOLD\nNG / HOLD\n${record.inspectionDate} • ${record.inspectedByName || "INSPECTOR"}`
+        : "QA-QC STATUS\nPENDING";
+
+    ws.mergeCells(envStartRow, resStartCol, midEndRow, leftEndCol);
+    const resCell = ws.getCell(envStartRow, resStartCol);
+    resCell.value = stampText;
+    resCell.font = { name: "Arial", size: 8, bold: true, color: { argb: stampColor } };
+    resCell.fill = isNG ? NG_FILL : isOK ? STAMP_OK_FILL : SUBHEADER_FILL;
+    resCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+
+    // Apply clean borders across middle sections
+    applyBoxBorder(ws, midStartRow, rColNo, midEndRow, totalCols);
+    // Solid section top borders on Right stacked tables
+    for (const secRow of [matStartRow, revStartRow, remarkStartRow]) {
+      for (let c = rColNo; c <= totalCols; c++) {
+        ws.getCell(secRow, c).border = { ...ws.getCell(secRow, c).border, top: THIN };
+      }
+    }
+    // Left drawing outer box border
+    for (let r = midStartRow; r < envStartRow; r++) {
+      ws.getCell(r, 1).border = { ...ws.getCell(r, 1).border, left: THIN };
+      ws.getCell(r, leftEndCol).border = { ...ws.getCell(r, leftEndCol).border, right: THIN };
+    }
+    for (let c = 1; c <= leftEndCol; c++) {
+      ws.getCell(midStartRow, c).border = { ...ws.getCell(midStartRow, c).border, top: THIN };
+    }
+    // Env block borders + double-border digital stamp frame
+    applyBoxBorder(ws, envStartRow, 1, midEndRow, leftEndCol);
+    for (let r = envStartRow; r <= midEndRow; r++) {
+      ws.getCell(r, 3).border = { ...ws.getCell(r, 3).border, right: THIN };
+      ws.getCell(r, inspEndCol).border = { ...ws.getCell(r, inspEndCol).border, right: THIN };
+    }
+    const doubleStamp: ExcelJS.Border = { style: "double", color: { argb: stampColor } };
+    for (let r = envStartRow; r <= midEndRow; r++) {
+      for (let c = resStartCol; c <= leftEndCol; c++) {
+        ws.getCell(r, c).border = {
+          top: r === envStartRow ? doubleStamp : undefined,
+          bottom: r === midEndRow ? doubleStamp : undefined,
+          left: c === resStartCol ? doubleStamp : undefined,
+          right: c === leftEndCol ? doubleStamp : undefined,
+        };
+      }
+    }
+
+    // ==================== 5. TABEL PENGUKURAN BAWAH (1 FULL FRAME) ====================
+    const measStartRow = midEndRow + 1;
+    const specHeaders: {
+      label: string;
+      height: number;
+      getter: (m: (typeof part.measurementItems)[number]) => string;
+      fill?: ExcelJS.Fill;
+    }[] = [
       {
         label: "Item",
+        height: 14,
         getter: (m) =>
-          `${m.symbol === "STAR" ? "★ " : m.symbol === "WHEEL" ? "☸ " : ""}${m.itemLabel}`,
+          `${m.symbol === "STAR" ? "★ " : m.symbol === "WHEEL" ? "☸ " : ""}${m.itemLabel.replace(/\s+/g, "")}`,
         fill: HEADER_FILL,
       },
       {
         label: "Basic",
+        height: 22,
         getter: (m) =>
-          m.tolUpper || m.tolLower ? `${m.basic} (${m.tolUpper ?? ""}/${m.tolLower ?? ""})` : m.basic,
+          m.tolUpper || m.tolLower ? `${m.basic}\n(${m.tolUpper ?? ""}/${m.tolLower ?? ""})` : m.basic,
       },
-      { label: "Tolerance Max", getter: (m) => m.toleranceMax },
-      { label: "Tolerance Min", getter: (m) => m.toleranceMin },
-      { label: "Instrument Use", getter: (m) => m.instrumentUse },
-      { label: "Equipment No.", getter: (m) => m.equipmentNo },
+      { label: "Tolerance Max", height: 13.5, getter: (m) => m.toleranceMax },
+      { label: "Tolerance Min", height: 13.5, getter: (m) => m.toleranceMin },
+      { label: "Instrument Use", height: 13.5, getter: (m) => m.instrumentUse },
+      { label: "Equipment No.", height: 13.5, getter: (m) => m.equipmentNo },
     ];
 
     specHeaders.forEach((sh, idx) => {
       const r = measStartRow + idx;
-      ws.getRow(r).height = 15;
+      ws.getRow(r).height = sh.height;
       ws.mergeCells(r, 1, r, 3);
       ws.getCell(r, 1).value = sh.label;
-      ws.getCell(r, 1).font = { ...baseFont, bold: true };
+      ws.getCell(r, 1).font = { name: "Arial", size: 7.5, bold: true };
       ws.getCell(r, 1).fill = sh.fill ?? SUBHEADER_FILL;
       ws.getCell(r, 1).alignment = { horizontal: "center", vertical: "middle" };
 
@@ -691,9 +785,15 @@ export async function GET(
         const mItem = part.measurementItems[i];
         const cell = ws.getCell(r, col);
         cell.value = mItem ? sh.getter(mItem) : "";
-        cell.font = { ...baseFont, bold: idx === 0 };
+        const norm = (mItem?.itemLabel ?? "").replace(/\s+/g, "").toLowerCase();
+        const isCompact = norm.startsWith("4(") || norm.startsWith("5(");
+        cell.font = {
+          name: "Arial",
+          size: idx === 1 ? (isCompact ? 6.2 : 6.8) : isCompact ? 6.8 : 7.5,
+          bold: idx === 0,
+        };
         if (sh.fill) cell.fill = sh.fill;
-        cell.alignment = { horizontal: "center", vertical: "middle" };
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
       }
     });
 
@@ -705,27 +805,27 @@ export async function GET(
     ws.mergeCells(cavStartRow, 1, cavEndRow, 1);
     const mrLabel = ws.getCell(cavStartRow, 1);
     mrLabel.value = "Measure Result";
-    mrLabel.font = { ...baseFont, bold: true };
+    mrLabel.font = { name: "Arial", size: 7.5, bold: true };
     mrLabel.fill = SUBHEADER_FILL;
     mrLabel.alignment = { horizontal: "center", vertical: "middle", textRotation: 90, wrapText: true };
 
     for (let c = 1; c <= activeCavityCount; c++) {
       const r1 = cavStartRow + (c - 1) * 2;
       const r2 = r1 + 1;
-      ws.getRow(r1).height = 15;
-      ws.getRow(r2).height = 15;
+      ws.getRow(r1).height = 13.5;
+      ws.getRow(r2).height = 13.5;
 
       ws.mergeCells(r1, 2, r2, 2);
       const cavCell = ws.getCell(r1, 2);
       cavCell.value = `Cav. ${c}`;
-      cavCell.font = { ...baseFont, bold: true };
+      cavCell.font = { name: "Arial", size: 7.5, bold: true };
       cavCell.fill = SUBHEADER_FILL;
       cavCell.alignment = { horizontal: "center", vertical: "middle" };
 
       ws.getCell(r1, 3).value = "n=1";
       ws.getCell(r2, 3).value = "n=2";
-      ws.getCell(r1, 3).font = { name: "Arial", size: 7.5 };
-      ws.getCell(r2, 3).font = { name: "Arial", size: 7.5 };
+      ws.getCell(r1, 3).font = { name: "Arial", size: 7 };
+      ws.getCell(r2, 3).font = { name: "Arial", size: 7 };
       ws.getCell(r1, 3).alignment = { horizontal: "center", vertical: "middle" };
       ws.getCell(r2, 3).alignment = { horizontal: "center", vertical: "middle" };
 
@@ -742,14 +842,14 @@ export async function GET(
         for (const [rowIdx, raw] of samples) {
           const code = judgeSingleReading(raw, mItem);
           const cell = ws.getCell(rowIdx, col);
-          cell.value = raw ? `${raw}${code ? ` (${code})` : ""}` : "";
+          cell.value = raw ? `${raw}${code ? ` ${code}` : ""}` : "";
           cell.alignment = { horizontal: "center", vertical: "middle" };
-          cell.font = { name: "Arial", size: 7.5 };
+          cell.font = { name: "Arial", size: 7 };
           if (code === "X") {
-            cell.font = { name: "Arial", size: 7.5, bold: true, color: { argb: "FFB91C1C" } };
+            cell.font = { name: "Arial", size: 7, bold: true, color: { argb: "FFB91C1C" } };
             cell.fill = NG_FILL;
           } else if (code === "D") {
-            cell.font = { name: "Arial", size: 7.5, bold: true, color: { argb: "FFB45309" } };
+            cell.font = { name: "Arial", size: 7, bold: true, color: { argb: "FFB45309" } };
             cell.fill = LIMIT_FILL;
           }
         }
@@ -758,10 +858,10 @@ export async function GET(
 
     // Decision Row
     const decRow = cavEndRow + 1;
-    ws.getRow(decRow).height = 17;
+    ws.getRow(decRow).height = 15;
     ws.mergeCells(decRow, 1, decRow, 3);
-    ws.getCell(decRow, 1).value = "Decision";
-    ws.getCell(decRow, 1).font = { ...baseFont, bold: true };
+    ws.getCell(decRow, 1).value = "D e c i s i o n";
+    ws.getCell(decRow, 1).font = { name: "Arial", size: 7.5, bold: true };
     ws.getCell(decRow, 1).fill = HEADER_FILL;
     ws.getCell(decRow, 1).alignment = { horizontal: "center", vertical: "middle" };
 
@@ -770,11 +870,11 @@ export async function GET(
       const mItem = part.measurementItems[i];
       const cell = ws.getCell(decRow, col);
       const dec = mItem ? judgeMeasurementItem(mItem, measurementValues, activeCavityCount) : "";
-      cell.value = dec || "-";
+      cell.value = dec || "";
       cell.alignment = { horizontal: "center", vertical: "middle" };
       cell.font = {
         name: "Arial",
-        size: 8,
+        size: 7.5,
         bold: true,
         color: { argb: dec === "NG" ? "FFB91C1C" : dec === "OK" ? "FF15803D" : "FF64748B" },
       };
@@ -783,29 +883,35 @@ export async function GET(
     }
 
     applyBoxBorder(ws, measStartRow, 1, decRow, totalCols);
+    // Solid separator under Equipment No. & right of label cols
+    for (let c = 1; c <= totalCols; c++) {
+      ws.getCell(measStartRow + 5, c).border = { ...ws.getCell(measStartRow + 5, c).border, bottom: THIN };
+    }
+    for (let r = measStartRow; r <= decRow; r++) {
+      ws.getCell(r, 3).border = { ...ws.getCell(r, 3).border, right: THIN };
+    }
 
     // ==================== 6. FOOTER DOKUMEN ====================
     const footStart = decRow + 1;
-    const engColStart = totalCols - 2; // 3 cols: Prepared, Checked, Approved
-    ws.getRow(footStart).height = 15;
-    ws.getRow(footStart + 1).height = 15;
-    ws.getRow(footStart + 2).height = 24;
-    ws.getRow(footStart + 3).height = 14;
+    const engColStart = totalCols - 2;
+    ws.getRow(footStart).height = 13.5;
+    ws.getRow(footStart + 1).height = 13;
+    ws.getRow(footStart + 2).height = 22;
+    ws.getRow(footStart + 3).height = 13;
 
     ws.mergeCells(footStart, 1, footStart + 1, engColStart - 1);
     ws.getCell(footStart, 1).value = `Doc No : ${part.docNo}     |     Revision No : ${part.docRevisionNo}     |     Effective Date : ${part.docEffectiveDate}`;
-    ws.getCell(footStart, 1).font = { name: "Arial", size: 8, bold: true };
+    ws.getCell(footStart, 1).font = { name: "Arial", size: 7.5, bold: true };
     ws.getCell(footStart, 1).alignment = { horizontal: "left", vertical: "middle" };
 
     ws.mergeCells(footStart + 2, 1, footStart + 3, engColStart - 1);
     ws.getCell(footStart + 2, 1).value = `Legend:  "D": limit of spec    "O": between of spec    "X": out of spec`;
-    ws.getCell(footStart + 2, 1).font = { name: "Arial", size: 8, italic: true };
+    ws.getCell(footStart + 2, 1).font = { name: "Arial", size: 7.5, italic: true };
     ws.getCell(footStart + 2, 1).alignment = { horizontal: "left", vertical: "middle" };
 
-    // Engineering Department right bottom signature block
     ws.mergeCells(footStart, engColStart, footStart, totalCols);
     ws.getCell(footStart, engColStart).value = "Engineering Department";
-    ws.getCell(footStart, engColStart).font = { ...baseFont, bold: true };
+    ws.getCell(footStart, engColStart).font = { name: "Arial", size: 7.5, bold: true };
     ws.getCell(footStart, engColStart).fill = HEADER_FILL;
     ws.getCell(footStart, engColStart).alignment = { horizontal: "center", vertical: "middle" };
 
@@ -817,12 +923,12 @@ export async function GET(
     engRoles.forEach((role, idx) => {
       const col = engColStart + idx;
       ws.getCell(footStart + 1, col).value = role.title;
-      ws.getCell(footStart + 1, col).font = { name: "Arial", size: 7.5, bold: true };
+      ws.getCell(footStart + 1, col).font = { name: "Arial", size: 7, bold: true };
       ws.getCell(footStart + 1, col).fill = SUBHEADER_FILL;
       ws.getCell(footStart + 1, col).alignment = { horizontal: "center", vertical: "middle" };
 
       ws.getCell(footStart + 3, col).value = role.name;
-      ws.getCell(footStart + 3, col).font = { name: "Arial", size: 7.5 };
+      ws.getCell(footStart + 3, col).font = { name: "Arial", size: 7, bold: true };
       ws.getCell(footStart + 3, col).alignment = { horizontal: "center", vertical: "middle" };
 
       const signImg = resolveLocalImage(role.sign);
@@ -835,10 +941,13 @@ export async function GET(
       }
     });
 
-    applyBoxBorder(ws, footStart, 1, footStart + 3, totalCols);
-
-    // Outer thick border around whole sheet
     const lastRow = footStart + 3;
+    applyBoxBorder(ws, footStart, 1, lastRow, totalCols);
+    for (let r = footStart; r <= lastRow; r++) {
+      ws.getCell(r, engColStart).border = { ...ws.getCell(r, engColStart).border, left: THIN };
+    }
+
+    // Outer medium border around entire 1-page sheet
     for (let c = 1; c <= totalCols; c++) {
       ws.getCell(1, c).border = { ...ws.getCell(1, c).border, top: MEDIUM };
       ws.getCell(lastRow, c).border = { ...ws.getCell(lastRow, c).border, bottom: MEDIUM };
@@ -847,6 +956,9 @@ export async function GET(
       ws.getCell(r, 1).border = { ...ws.getCell(r, 1).border, left: MEDIUM };
       ws.getCell(r, totalCols).border = { ...ws.getCell(r, totalCols).border, right: MEDIUM };
     }
+
+    // Lock print area strictly to 1 single A4 Landscape page
+    ws.pageSetup.printArea = `A1:${colToLetter(totalCols)}${lastRow}`;
 
     const buffer = await wb.xlsx.writeBuffer();
     const safeFileName = `IR_${part.registerNo}_${part.partNo}_${record.inspectionDate || "record"}`

@@ -43,6 +43,11 @@ function getColumnWeight(item: MeasurementItemDTO | null): number {
   return 1.0;
 }
 
+function formatTimeColon(val: string | null | undefined): string {
+  if (!val) return "";
+  return val.trim().replace(/^(\d{1,2})\.(\d{2})$/, "$1:$2");
+}
+
 export default function InspectionReportSheet({ record, part }: InspectionReportSheetProps) {
   // Fit all measurement items cleanly in 1 full frame (minimum 8 slots, no excess empty horizontal bloat)
   const displayColCount = Math.max(8, part.measurementItems.length);
@@ -186,7 +191,9 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
             <td className="ir-thick-bottom border-l-0 font-semibold">Color</td>
             <td className="ir-thick-bottom ir-thick-right">{part.color}</td>
             <td className="ir-thick-bottom font-semibold">Inspection Time</td>
-            <td className="ir-thick-bottom ir-thick-right font-mono">{record.inspectionTime}</td>
+            <td className="ir-thick-bottom ir-thick-right font-mono">
+              {formatTimeColon(record.inspectionTime)}
+            </td>
             <td className="ir-thick-bottom font-semibold">Shift</td>
             <td className="ir-thick-bottom ir-thick-right">{record.shift}</td>
             <td className="ir-thick-bottom ir-thick-right text-center text-[6.8px] font-semibold">
@@ -220,7 +227,11 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
               <img
                 src={part.drawingUrl}
                 alt={`Check point drawing ${part.partName}`}
-                className={`w-full object-contain ${part.specDrawingUrl ? "max-h-[142px]" : "max-h-[240px]"}`}
+                className={`w-full object-contain ${
+                  part.specDrawingUrl
+                    ? "max-h-[136px] print:max-h-[124px]"
+                    : "max-h-[225px] print:max-h-[205px]"
+                }`}
               />
             ) : (
               <div className="py-10 text-[9px] italic text-slate-400">
@@ -233,7 +244,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                 <img
                   src={part.specDrawingUrl}
                   alt={`Gear spec ${part.partName}`}
-                  className="max-h-[104px] max-w-[82%] object-contain"
+                  className="max-h-[98px] max-w-[82%] object-contain print:max-h-[88px]"
                 />
               </div>
             )}
@@ -296,8 +307,8 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
               </tr>
               <tr>
                 <td className="border-b-0 border-l-0 font-semibold">Sampling Time</td>
-                <td className="ir-thick-right border-b-0 text-center font-semibold">
-                  {record.samplingTime}
+                <td className="ir-thick-right border-b-0 text-center font-mono font-semibold">
+                  {formatTimeColon(record.samplingTime)}
                 </td>
               </tr>
             </tbody>

@@ -51,14 +51,19 @@ function todayISO() {
 }
 
 const SHIFT_SAMPLING_TIME: Record<string, string> = {
-  "1": "07.30",
-  "2": "15.30",
-  "3": "23.30",
+  "1": "07:30",
+  "2": "15:30",
+  "3": "23:30",
 };
 
-function nowTimeDot() {
+function nowTimeColon() {
   const now = new Date();
-  return `${String(now.getHours()).padStart(2, "0")}.${String(now.getMinutes()).padStart(2, "0")}`;
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
+function normalizeTimeColon(val: string | null | undefined): string {
+  if (!val) return "";
+  return val.trim().replace(/^(\d{1,2})\.(\d{2})$/, "$1:$2");
 }
 
 export default function InspectionInputForm({
@@ -102,7 +107,9 @@ export default function InspectionInputForm({
   );
   const initialShift = existingRecord?.shift ?? "1";
   const [inspectionTime, setInspectionTime] = useState(
-    existingRecord?.inspectionTime ?? nowTimeDot()
+    existingRecord?.inspectionTime
+      ? normalizeTimeColon(existingRecord.inspectionTime)
+      : nowTimeColon()
   );
   const [machineNo, setMachineNo] = useState(
     existingRecord?.machineNo ?? masters.machines[0]?.machineNo ?? ""
@@ -115,7 +122,9 @@ export default function InspectionInputForm({
   const [temperature, setTemperature] = useState(existingRecord?.temperature ?? "24.5 °C");
   const [humidity, setHumidity] = useState(existingRecord?.humidity ?? "55 %");
   const [samplingTime, setSamplingTime] = useState(
-    existingRecord?.samplingTime ?? SHIFT_SAMPLING_TIME[initialShift] ?? "07.30"
+    existingRecord?.samplingTime
+      ? normalizeTimeColon(existingRecord.samplingTime)
+      : SHIFT_SAMPLING_TIME[initialShift] ?? "07:30"
   );
   const [remark, setRemark] = useState(existingRecord?.remark ?? "");
 
@@ -635,17 +644,16 @@ export default function InspectionInputForm({
             />
           </div>
 
-          {/* INSPECTION TIME (FORMAT HH.MM IDENTICAL TO SAMPLING TIME) */}
+          {/* INSPECTION TIME (FORMAT HH:MM IDENTICAL TO SAMPLING TIME) */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
               Inspection Time
             </label>
             <input
               type="text"
-              inputMode="decimal"
               value={inspectionTime}
               onChange={(e) => setInspectionTime(e.target.value)}
-              placeholder="07.30"
+              placeholder="08:00"
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm"
             />
           </div>
@@ -700,7 +708,7 @@ export default function InspectionInputForm({
                   type="button"
                   onClick={() => {
                     setShift(s);
-                    setSamplingTime(SHIFT_SAMPLING_TIME[s] ?? "07.30");
+                    setSamplingTime(SHIFT_SAMPLING_TIME[s] ?? "07:30");
                   }}
                   className={`rounded-xl border py-2.5 text-sm font-bold ${
                     shift === s
@@ -750,10 +758,9 @@ export default function InspectionInputForm({
             <label className="mb-1 block text-xs font-semibold text-slate-600">Sampling Time</label>
             <input
               type="text"
-              inputMode="decimal"
               value={samplingTime}
               onChange={(e) => setSamplingTime(e.target.value)}
-              placeholder="07.30"
+              placeholder="07:30"
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm"
             />
           </div>

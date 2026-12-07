@@ -7,6 +7,7 @@
         </trust-anchors>
     </base-config>
     <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">192.168.3.76</domain>
         <domain includeSubdomains="true">192.168.3.254</domain>
         <domain includeSubdomains="true">192.168.4.7</domain>
         <domain includeSubdomains="true">localhost</domain>

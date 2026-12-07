@@ -5,8 +5,8 @@ const config: CapacitorConfig = {
   appName: "Inspection Record",
   webDir: "capacitor-web",
   server: {
-    // Active Wi-Fi LAN IP of PC Server (bound to 0.0.0.0:3000)
-    url: "http://192.168.3.254:3000",
+    // Active LAN IP of PC Server (bound to 0.0.0.0:3000)
+    url: "http://192.168.4.7:3000",
     cleartext: true,
     androidScheme: "http",
     allowNavigation: ["192.168.*.*", "10.*.*.*", "172.*.*.*", "localhost", "*"],

@@ -1,8 +1,15 @@
 import { PrismaClient } from "@prisma/client";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
 const prisma = new PrismaClient();
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
 
 const WORM_GEAR_TEMPLATE = {
   registerNo: "IR.INJ.009.24",
@@ -175,7 +182,148 @@ const WORM_GEAR_TEMPLATE = {
 };
 
 async function main() {
-  console.log("Writing Master JSON template & re-seeding exact Worm Gear.xlsx data...");
+  console.log("Seeding Users, Master Data, and exact Worm Gear.xlsx template...");
+
+  // 0A. SEED DEFAULT USERS & APPROVERS
+  const defaultUsers = [
+    {
+      username: "admin",
+      fullName: "Administrator QA-QC",
+      password: "admin123",
+      role: "Admin",
+      position: "QA-QC Admin",
+      canInspect: true,
+      canCheck: true,
+      canApprove: true,
+      stampText: "KEPI | QA-QC | ADMIN",
+    },
+    {
+      username: "operator",
+      fullName: "Operator Injection",
+      password: "user123",
+      role: "User",
+      position: "QC Inspector",
+      canInspect: true,
+      canCheck: false,
+      canApprove: false,
+      stampText: "KEPI | QC | OPERATOR",
+    },
+    {
+      username: "lia",
+      fullName: "LIA (QC)",
+      password: "qc123",
+      role: "User",
+      position: "QC Leader",
+      canInspect: true,
+      canCheck: true,
+      canApprove: false,
+      stampText: "KEPI | QC | LIA",
+    },
+    {
+      username: "iwan",
+      fullName: "IWAN (QA)",
+      password: "qa123",
+      role: "Admin",
+      position: "QA Supervisor",
+      canInspect: false,
+      canCheck: true,
+      canApprove: true,
+      stampText: "KEPI | QA | IWAN",
+    },
+  ];
+
+  for (const u of defaultUsers) {
+    await prisma.user.upsert({
+      where: { username: u.username },
+      update: {
+        fullName: u.fullName,
+        role: u.role,
+        position: u.position,
+        canInspect: u.canInspect,
+        canCheck: u.canCheck,
+        canApprove: u.canApprove,
+        stampText: u.stampText,
+      },
+      create: {
+        username: u.username,
+        fullName: u.fullName,
+        passwordHash: hashPassword(u.password),
+        role: u.role,
+        position: u.position,
+        canInspect: u.canInspect,
+        canCheck: u.canCheck,
+        canApprove: u.canApprove,
+        stampText: u.stampText,
+      },
+    });
+  }
+
+  // 0B. SEED MASTER DATA TABLES
+  const customers = [
+    { name: "TILT MECHA / JKEI", code: "JKEI" },
+    { name: "K2SA / HONDA", code: "HPM" },
+    { name: "D1D / DAIHATSU", code: "ADM" },
+  ];
+  for (const c of customers) {
+    await prisma.masterCustomer.upsert({
+      where: { name: c.name },
+      update: { code: c.code },
+      create: c,
+    });
+  }
+
+  const molds = [
+    { moldNo: "JV-K167", description: "Mold Worm Gear D1D-0100-10", defaultCavity: 4 },
+    { moldNo: "JV-M204", description: "Mold Helical Gear H2G-0240-05", defaultCavity: 2 },
+    { moldNo: "JV-K168", description: "Mold Worm Gear Backup", defaultCavity: 4 },
+  ];
+  for (const m of molds) {
+    await prisma.masterMold.upsert({
+      where: { moldNo: m.moldNo },
+      update: { description: m.description, defaultCavity: m.defaultCavity },
+      create: m,
+    });
+  }
+
+  const grades = [
+    { gradeName: "DURACON M90-44", resinType: "POM (Polyacetal)" },
+    { gradeName: "PA66-GF30", resinType: "Polyamide 66 + 30% GF" },
+    { gradeName: "POM F20-03", resinType: "POM Copolymer" },
+    { gradeName: "PBT-GF15", resinType: "PBT + 15% Glass Fiber" },
+  ];
+  for (const g of grades) {
+    await prisma.masterGrade.upsert({
+      where: { gradeName: g.gradeName },
+      update: { resinType: g.resinType },
+      create: g,
+    });
+  }
+
+  const machines = [
+    { machineNo: "INJ-01", tonnage: "50T", location: "Line A" },
+    { machineNo: "INJ-02", tonnage: "80T", location: "Line A" },
+    { machineNo: "INJ-05", tonnage: "100T", location: "Line B" },
+    { machineNo: "INJ-12", tonnage: "150T", location: "Line B" },
+    { machineNo: "INJ-15", tonnage: "180T", location: "Line C" },
+  ];
+  for (const mc of machines) {
+    await prisma.masterMachine.upsert({
+      where: { machineNo: mc.machineNo },
+      update: { tonnage: mc.tonnage, location: mc.location },
+      create: mc,
+    });
+  }
+
+  const existingMatCount = await prisma.masterMaterial.count();
+  if (existingMatCount === 0) {
+    await prisma.masterMaterial.createMany({
+      data: [
+        { materialName: "DURACON", grade: "M90-44", color: "NATURAL", mixingRatio: "V : 100%" },
+        { materialName: "PA66 + 30% GF", grade: "CM3001G-30", color: "BLACK", mixingRatio: "V : 100%" },
+        { materialName: "IUPITAL", grade: "F20-03", color: "NATURAL", mixingRatio: "V : 100%" },
+      ],
+    });
+  }
 
   // Export reusable JSON template snapshot
   const templateDir = path.resolve(process.cwd(), "public", "templates");
@@ -403,9 +551,13 @@ async function main() {
   await prisma.inspectionRecord.create({
     data: {
       partId: wormGear.id,
-      productionDate: "2026-12-04",
-      inspectionDate: "2026-12-04",
-      inspectionTime: "08:45",
+      modelCustomer: wormGear.modelCustomer,
+      moldNo: wormGear.moldNo,
+      gradeMaterial: wormGear.gradeMaterial,
+      cavityCount: wormGear.cavityCount,
+      productionDate: "2026-12-07",
+      inspectionDate: "2026-12-07",
+      inspectionTime: "0845",
       machineNo: "INJ-12",
       shift: "1",
       sampleAs: "MASS_PROD",
@@ -415,7 +567,7 @@ async function main() {
       samplingTime: "08:30",
       remark: "All appearance, material & Cav 1-4 dimensional checks OK per IR.INJ.009.24 Rev.02.",
       overallResult: "OK",
-      inspectedByName: "Operator QC",
+      inspectedByName: "Operator Injection",
       checkedByName: "LIA (QC)",
       approvedByName: "IWAN (QA)",
       engPreparedName: "Eng",

@@ -20,9 +20,11 @@ import {
   CheckStatus,
   ChecklistResultsMap,
   InspectionRecordDTO,
+  MasterBundleDTO,
   MeasurementValuesMap,
   PartTemplateDTO,
   SampleAsType,
+  UserDTO,
 } from "@/lib/types";
 import {
   computeOverallResult,
@@ -34,6 +36,8 @@ import SignaturePad from "./SignaturePad";
 
 interface InspectionInputFormProps {
   parts: PartTemplateDTO[];
+  masters: MasterBundleDTO;
+  currentUser?: UserDTO | null;
   initialPartId?: string;
   existingRecord?: InspectionRecordDTO;
 }
@@ -46,6 +50,11 @@ function todayISO() {
   return `${y}-${m}-${d}`;
 }
 
+function nowTimeNumeric() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
 function nowTimeHM() {
   const now = new Date();
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -53,6 +62,8 @@ function nowTimeHM() {
 
 export default function InspectionInputForm({
   parts,
+  masters,
+  currentUser,
   initialPartId,
   existingRecord,
 }: InspectionInputFormProps) {
@@ -69,6 +80,18 @@ export default function InspectionInputForm({
     [parts, selectedPartId]
   );
 
+  // Master-driven dropdown selections (auto-populated when part changes, still selectable from master!)
+  const [modelCustomer, setModelCustomer] = useState(
+    existingRecord?.modelCustomer ?? selectedPart?.modelCustomer ?? ""
+  );
+  const [moldNo, setMoldNo] = useState(existingRecord?.moldNo ?? selectedPart?.moldNo ?? "");
+  const [gradeMaterial, setGradeMaterial] = useState(
+    existingRecord?.gradeMaterial ?? selectedPart?.gradeMaterial ?? ""
+  );
+  const [cavityCount, setCavityCount] = useState<number>(
+    existingRecord?.cavityCount ?? selectedPart?.cavityCount ?? 4
+  );
+
   // Daily production & environment info
   const [productionDate, setProductionDate] = useState(
     existingRecord?.productionDate ?? todayISO()
@@ -77,9 +100,11 @@ export default function InspectionInputForm({
     existingRecord?.inspectionDate ?? todayISO()
   );
   const [inspectionTime, setInspectionTime] = useState(
-    existingRecord?.inspectionTime ?? nowTimeHM()
+    existingRecord?.inspectionTime ?? nowTimeNumeric()
   );
-  const [machineNo, setMachineNo] = useState(existingRecord?.machineNo ?? "");
+  const [machineNo, setMachineNo] = useState(
+    existingRecord?.machineNo ?? masters.machines[0]?.machineNo ?? ""
+  );
   const [shift, setShift] = useState(existingRecord?.shift ?? "1");
   const [sampleAs, setSampleAs] = useState<SampleAsType>(
     (existingRecord?.sampleAs as SampleAsType) ?? "MASS_PROD"
@@ -105,10 +130,26 @@ export default function InspectionInputForm({
   const [activeCavity, setActiveCavity] = useState<number>(1);
   const [measureView, setMeasureView] = useState<"cavity" | "matrix">("cavity");
 
-  // Signatures
-  const [inspectedByName, setInspectedByName] = useState(existingRecord?.inspectedByName ?? "");
+  // Approver lists from Master User
+  const inspectorOptions = useMemo(
+    () => masters.approvers.filter((u) => u.canInspect),
+    [masters.approvers]
+  );
+  const checkerOptions = useMemo(
+    () => masters.approvers.filter((u) => u.canCheck),
+    [masters.approvers]
+  );
+  const approverOptions = useMemo(
+    () => masters.approvers.filter((u) => u.canApprove),
+    [masters.approvers]
+  );
+
+  // Signatures & Approvers
+  const [inspectedByName, setInspectedByName] = useState(
+    existingRecord?.inspectedByName ?? currentUser?.fullName ?? ""
+  );
   const [inspectedBySign, setInspectedBySign] = useState<string | null>(
-    existingRecord?.inspectedBySign ?? null
+    existingRecord?.inspectedBySign ?? currentUser?.signatureUrl ?? null
   );
   const [checkedByName, setCheckedByName] = useState(existingRecord?.checkedByName ?? "");
   const [checkedBySign, setCheckedBySign] = useState<string | null>(
@@ -142,9 +183,13 @@ export default function InspectionInputForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Reset part-dependent fields when switching part in create mode
+  // Auto-fill Part defaults when switching Part Name in create mode
   useEffect(() => {
     if (!isEdit && selectedPart) {
+      setModelCustomer(selectedPart.modelCustomer);
+      setMoldNo(selectedPart.moldNo);
+      setGradeMaterial(selectedPart.gradeMaterial);
+      setCavityCount(selectedPart.cavityCount);
       setActiveCavity(1);
       setAppearanceResults({});
       setMaterialResults({});
@@ -158,19 +203,56 @@ export default function InspectionInputForm({
     }
   }, [selectedPartId, isEdit, selectedPart]);
 
-  // Live Auto-Judge calculations
+  // Clamp activeCavity when cavityCount decreases
+  useEffect(() => {
+    if (activeCavity > cavityCount) {
+      setActiveCavity(1);
+    }
+  }, [cavityCount, activeCavity]);
+
+  // Deduplicated option lists ensuring current value always appears in <select>
+  const customerSelectOptions = useMemo(() => {
+    const names = masters.customers.map((c) => c.name);
+    if (modelCustomer && !names.includes(modelCustomer)) names.unshift(modelCustomer);
+    return names;
+  }, [masters.customers, modelCustomer]);
+
+  const moldSelectOptions = useMemo(() => {
+    const list = masters.molds.map((m) => m.moldNo);
+    if (moldNo && !list.includes(moldNo)) list.unshift(moldNo);
+    return list;
+  }, [masters.molds, moldNo]);
+
+  const gradeSelectOptions = useMemo(() => {
+    const list = masters.grades.map((g) => g.gradeName);
+    if (gradeMaterial && !list.includes(gradeMaterial)) list.unshift(gradeMaterial);
+    return list;
+  }, [masters.grades, gradeMaterial]);
+
+  const machineSelectOptions = useMemo(() => {
+    const list = masters.machines.map((m) => ({
+      value: m.machineNo,
+      label: m.tonnage ? `${m.machineNo} (${m.tonnage})` : m.machineNo,
+    }));
+    if (machineNo && !list.some((x) => x.value === machineNo)) {
+      list.unshift({ value: machineNo, label: machineNo });
+    }
+    return list;
+  }, [masters.machines, machineNo]);
+
+  // Live Auto-Judge calculations using active cavityCount
   const overallResult = useMemo(() => {
     if (!selectedPart) return "PENDING";
     return computeOverallResult({
       appearanceItems: selectedPart.appearanceItems,
       materialItems: selectedPart.materialItems,
       measurementItems: selectedPart.measurementItems,
-      cavityCount: selectedPart.cavityCount,
+      cavityCount,
       appearanceResults,
       materialResults,
       measurementValues,
     });
-  }, [selectedPart, appearanceResults, materialResults, measurementValues]);
+  }, [selectedPart, cavityCount, appearanceResults, materialResults, measurementValues]);
 
   const judgeStats = useMemo(() => {
     let o = 0;
@@ -179,7 +261,7 @@ export default function InspectionInputForm({
     if (!selectedPart) return { o, d, x };
     for (const item of selectedPart.measurementItems) {
       const key = item.id ?? item.itemLabel;
-      for (let c = 1; c <= selectedPart.cavityCount; c++) {
+      for (let c = 1; c <= cavityCount; c++) {
         const cav = measurementValues[key]?.[String(c)];
         if (!cav) continue;
         for (const raw of [cav.n1, cav.n2]) {
@@ -191,7 +273,7 @@ export default function InspectionInputForm({
       }
     }
     return { o, d, x };
-  }, [selectedPart, measurementValues]);
+  }, [selectedPart, cavityCount, measurementValues]);
 
   const setReading = (itemKey: string, cav: number, sample: "n1" | "n2", value: string) => {
     setMeasurementValues((prev) => ({
@@ -245,6 +327,19 @@ export default function InspectionInputForm({
     setMaterialResults(next);
   };
 
+  const handleSelectApprover = (
+    userId: string,
+    setName: (n: string) => void,
+    setSign: (s: string | null) => void
+  ) => {
+    const found = masters.approvers.find((u) => u.id === userId);
+    if (!found) return;
+    setName(found.fullName);
+    if (found.signatureUrl) {
+      setSign(found.signatureUrl);
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPart) return;
@@ -254,6 +349,10 @@ export default function InspectionInputForm({
     try {
       const payload = {
         partId: selectedPart.id,
+        modelCustomer,
+        moldNo,
+        gradeMaterial,
+        cavityCount,
         productionDate,
         inspectionDate,
         inspectionTime,
@@ -309,7 +408,7 @@ export default function InspectionInputForm({
     return (
       <div className="mx-auto max-w-xl p-6 text-center">
         <p className="text-slate-600">
-          Belum ada Master Part. Silakan buat Master Part terlebih dahulu di menu Admin.
+          Belum ada Master Part. Silakan hubungi Admin untuk menambahkan Master Part.
         </p>
       </div>
     );
@@ -329,7 +428,7 @@ export default function InspectionInputForm({
             </span>
           </div>
           <div className="flex items-center gap-2 text-[11px] text-slate-500">
-            <span>{selectedPart.cavityCount} Cavity</span>
+            <span>{cavityCount} Cavity</span>
             <span>•</span>
             <span className="font-semibold text-emerald-700">O: {judgeStats.o}</span>
             <span className="font-semibold text-amber-600">D: {judgeStats.d}</span>
@@ -373,45 +472,91 @@ export default function InspectionInputForm({
         </div>
       )}
 
-      {/* CARD 1: PART SELECTION */}
+      {/* CARD 1: PART SELECTION + MASTER SPEC DROPDOWNS */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex items-center gap-2">
           <ClipboardList className="h-5 w-5 text-blue-600" />
-          <h2 className="text-base font-bold text-slate-900">1. Pilih Part (Master Template)</h2>
+          <h2 className="text-base font-bold text-slate-900">
+            1. Pilih Part &amp; Spesifikasi Master
+          </h2>
         </div>
 
-        <select
-          value={selectedPartId}
-          disabled={isEdit}
-          onChange={(e) => setSelectedPartId(e.target.value)}
-          className="w-full rounded-xl border-2 border-blue-200 bg-blue-50/40 px-3.5 py-3 text-sm font-bold text-slate-900 focus:border-blue-500 focus:outline-none disabled:opacity-70"
-        >
-          {parts.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.partName} — {p.partNo} ({p.registerNo} | Mold {p.moldNo} | {p.cavityCount} Cav)
-            </option>
-          ))}
-        </select>
+        <div className="mb-3">
+          <label className="mb-1 block text-xs font-semibold text-slate-600">
+            Part Name (Master Part) *
+          </label>
+          <select
+            value={selectedPartId}
+            disabled={isEdit}
+            onChange={(e) => setSelectedPartId(e.target.value)}
+            className="w-full rounded-xl border-2 border-blue-200 bg-blue-50/40 px-3.5 py-3 text-sm font-bold text-slate-900 focus:border-blue-500 focus:outline-none disabled:opacity-70"
+          >
+            {parts.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.partName} — {p.partNo} ({p.registerNo} | Mold {p.moldNo} | {p.cavityCount} Cav)
+              </option>
+            ))}
+          </select>
+        </div>
 
-        {/* Auto-filled Standard Metadata Pills */}
-        <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs sm:grid-cols-4">
+        {/* Dynamic Dropdowns from Admin Master Data */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
-            <div className="text-[10px] uppercase text-slate-400">Register No.</div>
-            <div className="font-mono font-bold text-slate-800">{selectedPart.registerNo}</div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              Model / Customer (Master)
+            </label>
+            <select
+              value={modelCustomer}
+              onChange={(e) => setModelCustomer(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:outline-none"
+            >
+              {customerSelectOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
           </div>
+
           <div>
-            <div className="text-[10px] uppercase text-slate-400">Mold No.</div>
-            <div className="font-mono font-bold text-slate-800">{selectedPart.moldNo}</div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              Mold No. (Master)
+            </label>
+            <select
+              value={moldNo}
+              onChange={(e) => {
+                const nextMold = e.target.value;
+                setMoldNo(nextMold);
+                const found = masters.molds.find((m) => m.moldNo === nextMold);
+                if (found?.defaultCavity && !isEdit) {
+                  setCavityCount(found.defaultCavity);
+                }
+              }}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm font-bold text-slate-900 focus:border-blue-500 focus:outline-none"
+            >
+              {moldSelectOptions.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
           </div>
+
           <div>
-            <div className="text-[10px] uppercase text-slate-400">Material / Color</div>
-            <div className="font-semibold text-slate-800">
-              {selectedPart.gradeMaterial} ({selectedPart.color})
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase text-slate-400">Model / Customer</div>
-            <div className="font-semibold text-slate-800">{selectedPart.modelCustomer}</div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              Grade Material (Master)
+            </label>
+            <select
+              value={gradeMaterial}
+              onChange={(e) => setGradeMaterial(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:outline-none"
+            >
+              {gradeSelectOptions.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       </section>
@@ -425,7 +570,7 @@ export default function InspectionInputForm({
         />
       </section>
 
-      {/* CARD 3: DATA HARIAN & KONDISI LINGKUNGAN */}
+      {/* CARD 3: DATA PRODUKSI & KONDISI LINGKUNGAN (INCLUDING CAVITY & NUMERIC INSPECTION TIME) */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex items-center gap-2">
           <Thermometer className="h-5 w-5 text-blue-600" />
@@ -473,6 +618,7 @@ export default function InspectionInputForm({
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
             />
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
               Inspection Date
@@ -484,27 +630,63 @@ export default function InspectionInputForm({
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
             />
           </div>
+
+          {/* NUMERIC INSPECTION TIME (NO SLOW SYSTEM TIME PICKER) */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Inspection Time
+              Inspection Time (Angka)
             </label>
             <input
-              type="time"
+              type="number"
+              inputMode="numeric"
               value={inspectionTime}
               onChange={(e) => setInspectionTime(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+              placeholder="0830 / 1 / 2"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm font-bold"
             />
           </div>
 
+          {/* MACHINE NO. DROPDOWN FROM MASTER */}
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Machine No.</label>
-            <input
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              Machine No. (Master)
+            </label>
+            <select
               value={machineNo}
               onChange={(e) => setMachineNo(e.target.value)}
-              placeholder="INJ-12 (150T)"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold"
-            />
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm font-bold text-slate-900"
+            >
+              <option value="">-- Pilih Mesin --</option>
+              {machineSelectOptions.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
           </div>
+
+          {/* CAVITY FIELD RIGHT INSIDE DATA PRODUKSI & KONDISI LINGKUNGAN */}
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              Cavity (Jumlah Cavity)
+            </label>
+            <div className="flex gap-1.5">
+              <select
+                value={cavityCount}
+                onChange={(e) =>
+                  setCavityCount(Math.max(1, Math.min(16, Number(e.target.value) || 4)))
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-900"
+              >
+                {[1, 2, 3, 4, 6, 8, 12, 16].map((n) => (
+                  <option key={n} value={n}>
+                    {n} Cavity
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">Shift</label>
             <div className="grid grid-cols-3 gap-1.5">
@@ -524,6 +706,7 @@ export default function InspectionInputForm({
               ))}
             </div>
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
               Material Resin Lot No.
@@ -545,6 +728,7 @@ export default function InspectionInputForm({
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
             />
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">Humidity</label>
             <input
@@ -554,13 +738,15 @@ export default function InspectionInputForm({
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
             />
           </div>
-          <div>
+
+          <div className="col-span-2 sm:col-span-1">
             <label className="mb-1 block text-xs font-semibold text-slate-600">Sampling Time</label>
             <input
-              type="time"
+              type="text"
               value={samplingTime}
               onChange={(e) => setSamplingTime(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+              placeholder="08:30"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm"
             />
           </div>
         </div>
@@ -587,10 +773,7 @@ export default function InspectionInputForm({
             const key = item.id ?? item.itemNo;
             const val: CheckStatus = appearanceResults[key] ?? "";
             return (
-              <div
-                key={key}
-                className="flex items-center justify-between gap-3 py-2.5"
-              >
+              <div key={key} className="flex items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-slate-800">
                     <span className="mr-1.5 inline-block w-5 text-slate-400">{item.itemNo}.</span>
@@ -601,9 +784,7 @@ export default function InspectionInputForm({
                 <div className="flex shrink-0 gap-1.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setAppearanceResults((prev) => ({ ...prev, [key]: "OK" }))
-                    }
+                    onClick={() => setAppearanceResults((prev) => ({ ...prev, [key]: "OK" }))}
                     className={`min-w-14 rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition ${
                       val === "OK"
                         ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
@@ -614,9 +795,7 @@ export default function InspectionInputForm({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setAppearanceResults((prev) => ({ ...prev, [key]: "NG" }))
-                    }
+                    onClick={() => setAppearanceResults((prev) => ({ ...prev, [key]: "NG" }))}
                     className={`min-w-14 rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition ${
                       val === "NG"
                         ? "border-red-600 bg-red-600 text-white shadow-sm"
@@ -666,9 +845,7 @@ export default function InspectionInputForm({
                 <div className="flex shrink-0 gap-1.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setMaterialResults((prev) => ({ ...prev, [key]: "OK" }))
-                    }
+                    onClick={() => setMaterialResults((prev) => ({ ...prev, [key]: "OK" }))}
                     className={`min-w-14 rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition ${
                       val === "OK"
                         ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
@@ -679,9 +856,7 @@ export default function InspectionInputForm({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setMaterialResults((prev) => ({ ...prev, [key]: "NG" }))
-                    }
+                    onClick={() => setMaterialResults((prev) => ({ ...prev, [key]: "NG" }))}
                     className={`min-w-14 rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition ${
                       val === "NG"
                         ? "border-red-600 bg-red-600 text-white shadow-sm"
@@ -704,7 +879,7 @@ export default function InspectionInputForm({
             <Ruler className="h-5 w-5 text-blue-600" />
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                5. Pengukuran Dimensi ({selectedPart.cavityCount} Cavity × n=1, n=2)
+                5. Pengukuran Dimensi ({cavityCount} Cavity × n=1, n=2)
               </h2>
               <p className="text-[11px] text-slate-500">
                 Auto-Judge: <strong className="text-emerald-700">O</strong> = between spec •{" "}
@@ -746,7 +921,7 @@ export default function InspectionInputForm({
           <div>
             {/* Cavity Tabs */}
             <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-              {Array.from({ length: selectedPart.cavityCount }, (_, i) => i + 1).map((cav) => {
+              {Array.from({ length: cavityCount }, (_, i) => i + 1).map((cav) => {
                 const health = getCavityHealth(cav);
                 const dotColor =
                   health === "ng"
@@ -784,11 +959,7 @@ export default function InspectionInputForm({
                 };
                 const code1 = judgeSingleReading(reading.n1, item);
                 const code2 = judgeSingleReading(reading.n2, item);
-                const itemDecision = judgeMeasurementItem(
-                  item,
-                  measurementValues,
-                  selectedPart.cavityCount
-                );
+                const itemDecision = judgeMeasurementItem(item, measurementValues, cavityCount);
                 const isAttr = item.itemType === "ATTRIBUTE";
 
                 return (
@@ -857,7 +1028,6 @@ export default function InspectionInputForm({
                       )}
                     </div>
 
-                    {/* Sample n=1 & n=2 Inputs */}
                     <div className="grid grid-cols-2 gap-2.5">
                       {(["n1", "n2"] as const).map((sampleKey, sIdx) => {
                         const rawVal = reading[sampleKey];
@@ -938,19 +1108,19 @@ export default function InspectionInputForm({
             </div>
           </div>
         ) : (
-          /* FULL MATRIX DESKTOP VIEW */
+          /* COMPACT FULL MATRIX VIEW (FITS 1 FRAME!) */
           <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full min-w-[780px] border-collapse text-center text-xs">
+            <table className="w-full table-fixed border-collapse text-center text-[11px]">
               <thead>
                 <tr className="bg-slate-100 font-bold text-slate-700">
-                  <th className="border border-slate-200 px-2 py-2">Cavity</th>
-                  <th className="border border-slate-200 px-2 py-2">n</th>
+                  <th className="w-12 border border-slate-200 px-1 py-1.5">Cav</th>
+                  <th className="w-8 border border-slate-200 px-1 py-1.5">n</th>
                   {selectedPart.measurementItems.map((m) => (
-                    <th key={m.id ?? m.itemLabel} className="border border-slate-200 px-2 py-1.5">
-                      <div className="font-mono text-xs font-extrabold text-slate-900">
+                    <th key={m.id ?? m.itemLabel} className="border border-slate-200 px-1 py-1">
+                      <div className="font-mono text-[10px] font-extrabold text-slate-900">
                         {m.itemLabel}
                       </div>
-                      <div className="text-[10px] font-normal text-slate-500">
+                      <div className="truncate text-[9px] font-normal text-slate-500">
                         {m.itemType === "ATTRIBUTE"
                           ? m.basic
                           : `${m.toleranceMin}~${m.toleranceMax}`}
@@ -960,19 +1130,19 @@ export default function InspectionInputForm({
                 </tr>
               </thead>
               <tbody>
-                {Array.from({ length: selectedPart.cavityCount }, (_, idx) => idx + 1).map((cav) =>
+                {Array.from({ length: cavityCount }, (_, idx) => idx + 1).map((cav) =>
                   (["n1", "n2"] as const).map((sampleKey, sIdx) => (
                     <tr key={`${cav}-${sampleKey}`} className="hover:bg-slate-50">
                       {sIdx === 0 && (
                         <td
                           rowSpan={2}
-                          className="border border-slate-200 bg-slate-50 px-2 font-bold text-slate-800"
+                          className="border border-slate-200 bg-slate-50 px-1 font-bold text-slate-800"
                         >
-                          Cav. {cav}
+                          C{cav}
                         </td>
                       )}
-                      <td className="border border-slate-200 bg-slate-50/50 px-1.5 text-[11px] font-medium text-slate-500">
-                        n={sIdx + 1}
+                      <td className="border border-slate-200 bg-slate-50/50 px-0.5 text-[10px] font-medium text-slate-500">
+                        {sIdx + 1}
                       </td>
                       {selectedPart.measurementItems.map((item) => {
                         const key = item.id ?? item.itemLabel;
@@ -981,7 +1151,7 @@ export default function InspectionInputForm({
                         return (
                           <td
                             key={key}
-                            className={`border border-slate-200 p-1 ${
+                            className={`border border-slate-200 p-0.5 ${
                               code === "X"
                                 ? "bg-red-100"
                                 : code === "D"
@@ -995,7 +1165,7 @@ export default function InspectionInputForm({
                               <select
                                 value={val}
                                 onChange={(e) => setReading(key, cav, sampleKey, e.target.value)}
-                                className="w-full rounded border border-slate-300 bg-white px-1 py-1 text-center text-xs font-bold"
+                                className="w-full rounded border border-slate-300 bg-white px-0.5 py-0.5 text-center text-[10px] font-bold"
                               >
                                 <option value="">-</option>
                                 <option value="OK">OK</option>
@@ -1007,7 +1177,7 @@ export default function InspectionInputForm({
                                 inputMode="decimal"
                                 value={val}
                                 onChange={(e) => setReading(key, cav, sampleKey, e.target.value)}
-                                className={`w-16 rounded border px-1 py-1 text-center font-mono text-xs font-bold ${
+                                className={`w-full rounded border px-0.5 py-0.5 text-center font-mono text-[10px] font-bold ${
                                   code === "X"
                                     ? "border-red-500 text-red-700"
                                     : "border-slate-300 text-slate-900"
@@ -1021,19 +1191,15 @@ export default function InspectionInputForm({
                   ))
                 )}
                 <tr className="bg-slate-100 font-extrabold">
-                  <td colSpan={2} className="border border-slate-200 py-2">
+                  <td colSpan={2} className="border border-slate-200 py-1.5 text-[10px]">
                     Decision
                   </td>
                   {selectedPart.measurementItems.map((item) => {
-                    const dec = judgeMeasurementItem(
-                      item,
-                      measurementValues,
-                      selectedPart.cavityCount
-                    );
+                    const dec = judgeMeasurementItem(item, measurementValues, cavityCount);
                     return (
                       <td
                         key={item.id ?? item.itemLabel}
-                        className={`border border-slate-200 py-2 ${
+                        className={`border border-slate-200 py-1.5 text-[10px] ${
                           dec === "NG"
                             ? "bg-red-600 text-white"
                             : dec === "OK"
@@ -1052,12 +1218,12 @@ export default function InspectionInputForm({
         )}
       </section>
 
-      {/* CARD 7: REMARK & DIGITAL SIGNATURES */}
+      {/* CARD 7: REMARK & APPROVER DROPDOWNS + DIGITAL SIGNATURES */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex items-center gap-2">
           <PenTool className="h-5 w-5 text-blue-600" />
           <h2 className="text-base font-bold text-slate-900">
-            6. Catatan (Remark) &amp; Digital Signature / Approval
+            6. Catatan (Remark) &amp; Approval (Master User + Digital Signature)
           </h2>
         </div>
 
@@ -1073,27 +1239,80 @@ export default function InspectionInputForm({
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <SignaturePad
-            label="Inspected by"
-            nameValue={inspectedByName}
-            signValue={inspectedBySign}
-            onNameChange={setInspectedByName}
-            onSignChange={setInspectedBySign}
-          />
-          <SignaturePad
-            label="Checked by"
-            nameValue={checkedByName}
-            signValue={checkedBySign}
-            onNameChange={setCheckedByName}
-            onSignChange={setCheckedBySign}
-          />
-          <SignaturePad
-            label="Approved by"
-            nameValue={approvedByName}
-            signValue={approvedBySign}
-            onNameChange={setApprovedByName}
-            onSignChange={setApprovedBySign}
-          />
+          {/* Inspected by */}
+          <div className="space-y-2">
+            <select
+              defaultValue=""
+              onChange={(e) =>
+                handleSelectApprover(e.target.value, setInspectedByName, setInspectedBySign)
+              }
+              className="w-full rounded-lg border border-blue-200 bg-blue-50/50 px-2.5 py-2 text-xs font-bold text-slate-800"
+            >
+              <option value="">-- Pilih Inspected by (Master) --</option>
+              {inspectorOptions.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName} {u.position ? `(${u.position})` : ""}
+                </option>
+              ))}
+            </select>
+            <SignaturePad
+              label="Inspected by"
+              nameValue={inspectedByName}
+              signValue={inspectedBySign}
+              onNameChange={setInspectedByName}
+              onSignChange={setInspectedBySign}
+            />
+          </div>
+
+          {/* Checked by */}
+          <div className="space-y-2">
+            <select
+              defaultValue=""
+              onChange={(e) =>
+                handleSelectApprover(e.target.value, setCheckedByName, setCheckedBySign)
+              }
+              className="w-full rounded-lg border border-purple-200 bg-purple-50/50 px-2.5 py-2 text-xs font-bold text-slate-800"
+            >
+              <option value="">-- Pilih Checked by (Master) --</option>
+              {checkerOptions.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName} {u.position ? `(${u.position})` : ""}
+                </option>
+              ))}
+            </select>
+            <SignaturePad
+              label="Checked by"
+              nameValue={checkedByName}
+              signValue={checkedBySign}
+              onNameChange={setCheckedByName}
+              onSignChange={setCheckedBySign}
+            />
+          </div>
+
+          {/* Approved by */}
+          <div className="space-y-2">
+            <select
+              defaultValue=""
+              onChange={(e) =>
+                handleSelectApprover(e.target.value, setApprovedByName, setApprovedBySign)
+              }
+              className="w-full rounded-lg border border-emerald-200 bg-emerald-50/50 px-2.5 py-2 text-xs font-bold text-slate-800"
+            >
+              <option value="">-- Pilih Approved by (Master) --</option>
+              {approverOptions.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName} {u.position ? `(${u.position})` : ""}
+                </option>
+              ))}
+            </select>
+            <SignaturePad
+              label="Approved by"
+              nameValue={approvedByName}
+              signValue={approvedBySign}
+              onNameChange={setApprovedByName}
+              onSignChange={setApprovedBySign}
+            />
+          </div>
         </div>
 
         <div className="mt-4 border-t border-slate-100 pt-3">

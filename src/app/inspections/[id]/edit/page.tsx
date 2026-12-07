@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
 import InspectionInputForm from "@/components/InspectionInputForm";
 import { safeJsonParse } from "@/lib/autoJudge";
 import {
   ChecklistResultsMap,
   InspectionRecordDTO,
+  MasterBundleDTO,
   MeasurementValuesMap,
   PartTemplateDTO,
 } from "@/lib/types";
@@ -18,18 +20,42 @@ export default async function EditInspectionPage({
 }) {
   const { id } = await params;
 
-  const [record, parts] = await Promise.all([
-    prisma.inspectionRecord.findUnique({ where: { id } }),
-    prisma.partTemplate.findMany({
-      orderBy: [{ partName: "asc" }],
-      include: {
-        appearanceItems: { orderBy: { sortOrder: "asc" } },
-        materialItems: { orderBy: { sortOrder: "asc" } },
-        revisions: { orderBy: { sortOrder: "asc" } },
-        measurementItems: { orderBy: { sortOrder: "asc" } },
-      },
-    }),
-  ]);
+  const [currentUser, record, parts, materials, customers, molds, grades, machines, approvers] =
+    await Promise.all([
+      getCurrentUser(),
+      prisma.inspectionRecord.findUnique({ where: { id } }),
+      prisma.partTemplate.findMany({
+        orderBy: [{ partName: "asc" }],
+        include: {
+          appearanceItems: { orderBy: { sortOrder: "asc" } },
+          materialItems: { orderBy: { sortOrder: "asc" } },
+          revisions: { orderBy: { sortOrder: "asc" } },
+          measurementItems: { orderBy: { sortOrder: "asc" } },
+        },
+      }),
+      prisma.masterMaterial.findMany({ orderBy: { materialName: "asc" } }),
+      prisma.masterCustomer.findMany({ orderBy: { name: "asc" } }),
+      prisma.masterMold.findMany({ orderBy: { moldNo: "asc" } }),
+      prisma.masterGrade.findMany({ orderBy: { gradeName: "asc" } }),
+      prisma.masterMachine.findMany({ orderBy: { machineNo: "asc" } }),
+      prisma.user.findMany({
+        where: { isActive: true },
+        orderBy: { fullName: "asc" },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          role: true,
+          position: true,
+          canInspect: true,
+          canCheck: true,
+          canApprove: true,
+          signatureUrl: true,
+          stampText: true,
+          isActive: true,
+        },
+      }),
+    ]);
 
   if (!record) notFound();
 
@@ -48,5 +74,21 @@ export default async function EditInspectionPage({
     updatedAt: record.updatedAt.toISOString(),
   };
 
-  return <InspectionInputForm parts={serializedParts} existingRecord={serializedRecord} />;
+  const masters: MasterBundleDTO = {
+    materials,
+    customers,
+    molds,
+    grades,
+    machines,
+    approvers,
+  };
+
+  return (
+    <InspectionInputForm
+      parts={serializedParts}
+      masters={masters}
+      currentUser={currentUser}
+      existingRecord={serializedRecord}
+    />
+  );
 }

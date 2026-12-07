@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireApiAdmin } from "@/lib/auth";
 import {
   AppearanceItemDTO,
   MaterialItemDTO,
@@ -42,6 +43,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireApiAdmin();
+  if (auth.error) return auth.error;
+
   try {
     const body = await req.json();
 

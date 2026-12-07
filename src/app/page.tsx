@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
 import {
   CheckCircle2,
   ClipboardPlus,
@@ -15,7 +16,8 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [parts, recentInspections, totalInspections, okCount, ngCount] = await Promise.all([
+  const [user, parts, recentInspections, totalInspections, okCount, ngCount] = await Promise.all([
+    getCurrentUser(),
     prisma.partTemplate.findMany({
       orderBy: [{ partName: "asc" }],
       include: {
@@ -71,13 +73,15 @@ export default async function DashboardPage() {
               <ClipboardPlus className="h-5 w-5" />
               Mulai Input Inspeksi
             </Link>
-            <Link
-              href="/admin/parts"
-              className="inline-flex items-center gap-2 rounded-2xl border border-slate-600 bg-slate-800/80 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-700"
-            >
-              <Database className="h-5 w-5" />
-              Kelola Master Part
-            </Link>
+            {user?.role === "Admin" && (
+              <Link
+                href="/admin/masters"
+                className="inline-flex items-center gap-2 rounded-2xl border border-slate-600 bg-slate-800/80 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-700"
+              >
+                <Database className="h-5 w-5" />
+                Kelola Master Data
+              </Link>
+            )}
           </div>
         </div>
       </section>
@@ -127,12 +131,14 @@ export default async function DashboardPage() {
               Tap salah satu part untuk langsung membuka form input operator beserta gambar check point
             </p>
           </div>
-          <Link
-            href="/admin/parts"
-            className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline"
-          >
-            Semua Part <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          {user?.role === "Admin" && (
+            <Link
+              href="/admin/masters"
+              className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline"
+            >
+              Master Data <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -71,11 +71,16 @@ export async function PUT(
     const measurementValues: MeasurementValuesMap =
       body.measurementValues ?? safeJsonParse(existing.measurementValues, {});
 
+    const effectiveCavityCount = Math.max(
+      1,
+      Math.min(16, Number(body.cavityCount) || existing.cavityCount || existing.part.cavityCount)
+    );
+
     const overallResult = computeOverallResult({
       appearanceItems: existing.part.appearanceItems,
       materialItems: existing.part.materialItems,
       measurementItems: existing.part.measurementItems,
-      cavityCount: existing.part.cavityCount,
+      cavityCount: effectiveCavityCount,
       appearanceResults,
       materialResults,
       measurementValues,
@@ -84,6 +89,12 @@ export async function PUT(
     const updated = await prisma.inspectionRecord.update({
       where: { id },
       data: {
+        modelCustomer:
+          body.modelCustomer !== undefined ? body.modelCustomer : existing.modelCustomer,
+        moldNo: body.moldNo !== undefined ? body.moldNo : existing.moldNo,
+        gradeMaterial:
+          body.gradeMaterial !== undefined ? body.gradeMaterial : existing.gradeMaterial,
+        cavityCount: effectiveCavityCount,
         productionDate: body.productionDate ?? existing.productionDate,
         inspectionDate: body.inspectionDate ?? existing.inspectionDate,
         inspectionTime: body.inspectionTime ?? existing.inspectionTime,

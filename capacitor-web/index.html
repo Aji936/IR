@@ -151,8 +151,9 @@
 
     <script>
       const DEFAULT_CANDIDATES = [
-        "http://192.168.3.254:3000",
         "http://192.168.4.7:3000",
+        "http://192.168.3.76:3000",
+        "http://192.168.3.254:3000",
       ];
 
       const saved = localStorage.getItem("ir_server_url");
@@ -175,7 +176,7 @@
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 3500);
         try {
-          const res = await fetch(url + "/api/parts", {
+          const res = await fetch(url + "/api/health", {
             method: "GET",
             mode: "cors",
             cache: "no-store",

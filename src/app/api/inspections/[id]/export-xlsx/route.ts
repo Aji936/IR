@@ -154,17 +154,30 @@ export async function GET(
       },
     });
 
-    // Determine column count (exact Worm Gear.xlsx has 14 measurement slots!)
-    const measCount = Math.max(14, part.measurementItems.length);
+    const activeCavityCount = record.cavityCount ?? part.cavityCount;
+    const activeModelCustomer = record.modelCustomer || part.modelCustomer;
+    const activeMoldNo = record.moldNo || part.moldNo;
+    const activeGradeMaterial = record.gradeMaterial || part.gradeMaterial;
+
+    // Fit all measurement items cleanly in 1 full A4 Landscape frame
+    const measCount = Math.max(10, part.measurementItems.length);
     const totalCols = 3 + measCount;
     const rightTableStart = totalCols - 5; // 6 columns for right stacked tables
 
-    // Column widths
-    ws.getColumn(1).width = 6;
-    ws.getColumn(2).width = 9;
-    ws.getColumn(3).width = 9;
+    // Column widths — compress 4(a), 4(b), 4(c), 5(Go), 5(Stop) for crisp 1-frame layout
+    ws.getColumn(1).width = 5.5;
+    ws.getColumn(2).width = 8;
+    ws.getColumn(3).width = 7.5;
     for (let c = 4; c <= totalCols; c++) {
-      ws.getColumn(c).width = 10.5;
+      const mItem = part.measurementItems[c - 4];
+      const norm = (mItem?.itemLabel ?? "").replace(/\s+/g, "").toLowerCase();
+      if (norm.startsWith("5(") || norm.includes("go") || norm.includes("stop")) {
+        ws.getColumn(c).width = 7.8;
+      } else if (norm.startsWith("4(")) {
+        ws.getColumn(c).width = 8.6;
+      } else {
+        ws.getColumn(c).width = 10;
+      }
     }
 
     const baseFont: Partial<ExcelJS.Font> = { name: "Arial", size: 8 };
@@ -228,19 +241,19 @@ export async function GET(
     const infoLeftRows: [string, string][] = [
       ["Part Name", part.partName],
       ["Part No.", part.partNo],
-      ["Grade Material", part.gradeMaterial],
+      ["Grade Material", activeGradeMaterial],
       ["Color", part.color],
     ];
     const infoMidRows: [string, string][] = [
-      ["Model/Customer", part.modelCustomer],
+      ["Model/Customer", activeModelCustomer],
       ["Production Date", record.productionDate],
       ["Inspection date", record.inspectionDate],
       ["Inspection Time", record.inspectionTime],
     ];
     const infoRightRows: [string, string][] = [
-      ["Mold No.", part.moldNo],
+      ["Mold No.", activeMoldNo],
       ["Machine No.", record.machineNo],
-      ["Cavity", `${part.cavityCount} Cavity`],
+      ["Cavity", `${activeCavityCount} Cavity`],
       ["Shift", record.shift],
     ];
 
@@ -568,7 +581,7 @@ export async function GET(
 
     // ==================== 4. BARIS KONDISI LINGKUNGAN ====================
     const envRow = midEndRow + 1;
-    ws.getRow(envRow).height = 20;
+    ws.getRow(envRow).height = 28;
     ws.mergeCells(envRow, 1, envRow, 2);
     ws.getCell(envRow, 1).value = "Temperature";
     ws.getCell(envRow, 1).font = { ...baseFont, bold: true };
@@ -610,17 +623,39 @@ export async function GET(
     ws.getCell(envRow, resultLabelCol).fill = HEADER_FILL;
     ws.getCell(envRow, resultLabelCol).alignment = { horizontal: "center", vertical: "middle" };
 
-    ws.getCell(envRow, totalCols).value = record.overallResult;
+    const stampLabel =
+      record.overallResult === "OK"
+        ? `OK / PASSED\n${record.inspectionDate} • ${record.inspectedByName || "QC"}`
+        : record.overallResult === "NG"
+          ? `NG / HOLD\n${record.inspectionDate} • ${record.inspectedByName || "QC"}`
+          : "PENDING";
+    const stampColor =
+      record.overallResult === "NG" ? "FFB91C1C" : record.overallResult === "OK" ? "FF1D4ED8" : "FF475569";
+
+    ws.getCell(envRow, totalCols).value = stampLabel;
     ws.getCell(envRow, totalCols).font = {
       name: "Arial",
-      size: 10,
+      size: 7.5,
       bold: true,
-      color: { argb: record.overallResult === "NG" ? "FFB91C1C" : "FF15803D" },
+      color: { argb: stampColor },
     };
-    ws.getCell(envRow, totalCols).fill = record.overallResult === "NG" ? NG_FILL : OK_FILL;
-    ws.getCell(envRow, totalCols).alignment = { horizontal: "center", vertical: "middle" };
+    ws.getCell(envRow, totalCols).fill =
+      record.overallResult === "NG" ? NG_FILL : record.overallResult === "OK" ? OK_FILL : SUBHEADER_FILL;
+    ws.getCell(envRow, totalCols).alignment = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: true,
+    };
 
     applyBoxBorder(ws, envRow, 1, envRow, totalCols);
+    // Double-border digital stamp frame on Result cell
+    const doubleStampBorder: ExcelJS.Border = { style: "double", color: { argb: stampColor } };
+    ws.getCell(envRow, totalCols).border = {
+      top: doubleStampBorder,
+      bottom: doubleStampBorder,
+      left: doubleStampBorder,
+      right: doubleStampBorder,
+    };
 
     // ==================== 5. TABEL PENGUKURAN BAWAH ====================
     const measStartRow = envRow + 1;
@@ -664,7 +699,7 @@ export async function GET(
 
     // Measure Result rows per Cavity (n=1, n=2)
     const cavStartRow = measStartRow + specHeaders.length;
-    const cavTotalRows = part.cavityCount * 2;
+    const cavTotalRows = activeCavityCount * 2;
     const cavEndRow = cavStartRow + cavTotalRows - 1;
 
     ws.mergeCells(cavStartRow, 1, cavEndRow, 1);
@@ -674,7 +709,7 @@ export async function GET(
     mrLabel.fill = SUBHEADER_FILL;
     mrLabel.alignment = { horizontal: "center", vertical: "middle", textRotation: 90, wrapText: true };
 
-    for (let c = 1; c <= part.cavityCount; c++) {
+    for (let c = 1; c <= activeCavityCount; c++) {
       const r1 = cavStartRow + (c - 1) * 2;
       const r2 = r1 + 1;
       ws.getRow(r1).height = 15;
@@ -734,7 +769,7 @@ export async function GET(
       const col = 4 + i;
       const mItem = part.measurementItems[i];
       const cell = ws.getCell(decRow, col);
-      const dec = mItem ? judgeMeasurementItem(mItem, measurementValues, part.cavityCount) : "";
+      const dec = mItem ? judgeMeasurementItem(mItem, measurementValues, activeCavityCount) : "";
       cell.value = dec || "-";
       cell.alignment = { horizontal: "center", vertical: "middle" };
       cell.font = {

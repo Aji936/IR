@@ -81,11 +81,16 @@ export async function POST(req: NextRequest) {
     const materialResults: ChecklistResultsMap = body.materialResults ?? {};
     const measurementValues: MeasurementValuesMap = body.measurementValues ?? {};
 
+    const effectiveCavityCount = Math.max(
+      1,
+      Math.min(16, Number(body.cavityCount) || part.cavityCount)
+    );
+
     const overallResult = computeOverallResult({
       appearanceItems: part.appearanceItems,
       materialItems: part.materialItems,
       measurementItems: part.measurementItems,
-      cavityCount: part.cavityCount,
+      cavityCount: effectiveCavityCount,
       appearanceResults,
       materialResults,
       measurementValues,
@@ -94,6 +99,10 @@ export async function POST(req: NextRequest) {
     const created = await prisma.inspectionRecord.create({
       data: {
         partId: part.id,
+        modelCustomer: body.modelCustomer ? String(body.modelCustomer) : part.modelCustomer,
+        moldNo: body.moldNo ? String(body.moldNo) : part.moldNo,
+        gradeMaterial: body.gradeMaterial ? String(body.gradeMaterial) : part.gradeMaterial,
+        cavityCount: effectiveCavityCount,
         productionDate: String(body.productionDate ?? ""),
         inspectionDate: String(body.inspectionDate ?? ""),
         inspectionTime: String(body.inspectionTime ?? ""),

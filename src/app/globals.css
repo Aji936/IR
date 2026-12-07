@@ -22,9 +22,45 @@ body {
   background: #ffffff;
   color: #000000;
   font-family: Arial, Helvetica, sans-serif;
-  width: 287mm;
+  width: 100%;
+  max-width: 287mm;
   box-sizing: border-box;
   border: 1.8px solid #000000;
+}
+
+.qa-stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-style: double;
+  border-width: 3px;
+  border-radius: 6px;
+  padding: 1px 7px;
+  transform: rotate(-3deg);
+  line-height: 1.05;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.qa-stamp-ok {
+  border-color: #1d4ed8;
+  color: #1d4ed8;
+  background: rgba(239, 246, 255, 0.75);
+}
+
+.qa-stamp-ng {
+  border-color: #b91c1c;
+  color: #b91c1c;
+  background: rgba(254, 242, 242, 0.85);
+}
+
+.qa-stamp-pending {
+  border-color: #64748b;
+  border-style: dashed;
+  border-width: 1.5px;
+  color: #475569;
+  background: rgba(248, 250, 252, 0.8);
 }
 
 .ir-sheet table {

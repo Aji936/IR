@@ -7,6 +7,67 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id           String   @id @default(cuid())
+  fullName     String
+  username     String   @unique
+  passwordHash String
+  role         String   @default("User") // "Admin" | "User"
+  position     String?
+  canInspect   Boolean  @default(true)
+  canCheck     Boolean  @default(false)
+  canApprove   Boolean  @default(false)
+  signatureUrl String?
+  stampText    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model MasterMaterial {
+  id           String   @id @default(cuid())
+  materialName String
+  grade        String
+  color        String
+  mixingRatio  String   @default("V : 100%")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model MasterCustomer {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MasterMold {
+  id            String   @id @default(cuid())
+  moldNo        String   @unique
+  description   String?
+  defaultCavity Int      @default(4)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model MasterGrade {
+  id        String   @id @default(cuid())
+  gradeName String   @unique
+  resinType String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MasterMachine {
+  id        String   @id @default(cuid())
+  machineNo String   @unique
+  tonnage   String?
+  location  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 model PartTemplate {
   id               String            @id @default(cuid())
   registerNo       String
@@ -95,6 +156,10 @@ model InspectionRecord {
   id                String       @id @default(cuid())
   partId            String
   part              PartTemplate @relation(fields: [partId], references: [id], onDelete: Cascade)
+  modelCustomer     String?
+  moldNo            String?
+  gradeMaterial     String?
+  cavityCount       Int?
   productionDate    String
   inspectionDate    String
   inspectionTime    String

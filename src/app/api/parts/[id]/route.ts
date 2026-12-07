@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireApiAdmin } from "@/lib/auth";
 import {
   AppearanceItemDTO,
   MaterialItemDTO,
@@ -39,6 +40,9 @@ export async function PUT(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireApiAdmin();
+  if (auth.error) return auth.error;
+
   try {
     const { id } = await context.params;
     const body = await req.json();
@@ -253,6 +257,9 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireApiAdmin();
+  if (auth.error) return auth.error;
+
   try {
     const { id } = await context.params;
     await prisma.partTemplate.delete({ where: { id } });

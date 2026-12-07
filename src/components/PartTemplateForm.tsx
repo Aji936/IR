@@ -220,7 +220,7 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
         return;
       }
 
-      router.push("/admin/parts");
+      router.push("/admin/masters");
       router.refresh();
     } catch {
       setError("Terjadi kesalahan jaringan saat menyimpan.");
@@ -234,7 +234,7 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
-            href="/admin/parts"
+            href="/admin/masters"
             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -1007,7 +1007,7 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
 
       <div className="flex justify-end gap-3 pt-2">
         <Link
-          href="/admin/parts"
+          href="/admin/masters"
           className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           Batal

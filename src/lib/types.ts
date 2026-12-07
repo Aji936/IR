@@ -89,10 +89,71 @@ export interface CavitySampleValue {
 export type MeasurementValuesMap = Record<string, Record<string, CavitySampleValue>>;
 export type ChecklistResultsMap = Record<string, CheckStatus>;
 
+export interface UserDTO {
+  id: string;
+  fullName: string;
+  username: string;
+  role: "Admin" | "User" | string;
+  position?: string | null;
+  canInspect: boolean;
+  canCheck: boolean;
+  canApprove: boolean;
+  signatureUrl?: string | null;
+  stampText?: string | null;
+  isActive: boolean;
+}
+
+export interface MasterMaterialDTO {
+  id: string;
+  materialName: string;
+  grade: string;
+  color: string;
+  mixingRatio: string;
+}
+
+export interface MasterCustomerDTO {
+  id: string;
+  name: string;
+  code?: string | null;
+}
+
+export interface MasterMoldDTO {
+  id: string;
+  moldNo: string;
+  description?: string | null;
+  defaultCavity: number;
+}
+
+export interface MasterGradeDTO {
+  id: string;
+  gradeName: string;
+  resinType?: string | null;
+}
+
+export interface MasterMachineDTO {
+  id: string;
+  machineNo: string;
+  tonnage?: string | null;
+  location?: string | null;
+}
+
+export interface MasterBundleDTO {
+  materials: MasterMaterialDTO[];
+  customers: MasterCustomerDTO[];
+  molds: MasterMoldDTO[];
+  grades: MasterGradeDTO[];
+  machines: MasterMachineDTO[];
+  approvers: UserDTO[];
+}
+
 export interface InspectionRecordDTO {
   id: string;
   partId: string;
   part?: PartTemplateDTO;
+  modelCustomer?: string | null;
+  moldNo?: string | null;
+  gradeMaterial?: string | null;
+  cavityCount?: number | null;
   productionDate: string;
   inspectionDate: string;
   inspectionTime: string;

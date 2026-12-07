@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
+import { getCurrentUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Inspection Record Digital — Injection & QA-QC",
   description:
-    "Sistem Digitalisasi Inspection Record Departemen Injection Molding & QA-QC dengan Master Part Template Dinamis, Auto-Judge, Print A4 Landscape, dan Export Excel.",
+    "Sistem Digitalisasi Inspection Record Departemen Injection Molding & QA-QC dengan Master Data Lengkap, RBAC Admin/User, Auto-Judge, Stempel Digital, Print A4 Landscape, dan Export Excel.",
 };
 
 export const viewport: Viewport = {
@@ -14,15 +15,28 @@ export const viewport: Viewport = {
   maximumScale: 5,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const user = await getCurrentUser();
+
   return (
     <html lang="id">
       <body className="min-h-screen bg-slate-100 text-slate-900 antialiased">
-        <Navbar />
+        <Navbar
+          initialUser={
+            user
+              ? {
+                  id: user.id,
+                  username: user.username,
+                  fullName: user.fullName,
+                  role: user.role,
+                }
+              : null
+          }
+        />
         <main className="pb-20 md:pb-8">{children}</main>
       </body>
     </html>

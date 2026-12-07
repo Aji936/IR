@@ -50,14 +50,15 @@ function todayISO() {
   return `${y}-${m}-${d}`;
 }
 
-function nowTimeNumeric() {
-  const now = new Date();
-  return `${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
-}
+const SHIFT_SAMPLING_TIME: Record<string, string> = {
+  "1": "07.30",
+  "2": "15.30",
+  "3": "23.30",
+};
 
-function nowTimeHM() {
+function nowTimeDot() {
   const now = new Date();
-  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  return `${String(now.getHours()).padStart(2, "0")}.${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
 export default function InspectionInputForm({
@@ -99,20 +100,23 @@ export default function InspectionInputForm({
   const [inspectionDate, setInspectionDate] = useState(
     existingRecord?.inspectionDate ?? todayISO()
   );
+  const initialShift = existingRecord?.shift ?? "1";
   const [inspectionTime, setInspectionTime] = useState(
-    existingRecord?.inspectionTime ?? nowTimeNumeric()
+    existingRecord?.inspectionTime ?? nowTimeDot()
   );
   const [machineNo, setMachineNo] = useState(
     existingRecord?.machineNo ?? masters.machines[0]?.machineNo ?? ""
   );
-  const [shift, setShift] = useState(existingRecord?.shift ?? "1");
+  const [shift, setShift] = useState(initialShift);
   const [sampleAs, setSampleAs] = useState<SampleAsType>(
     (existingRecord?.sampleAs as SampleAsType) ?? "MASS_PROD"
   );
   const [materialLotNo, setMaterialLotNo] = useState(existingRecord?.materialLotNo ?? "");
   const [temperature, setTemperature] = useState(existingRecord?.temperature ?? "24.5 °C");
   const [humidity, setHumidity] = useState(existingRecord?.humidity ?? "55 %");
-  const [samplingTime, setSamplingTime] = useState(existingRecord?.samplingTime ?? nowTimeHM());
+  const [samplingTime, setSamplingTime] = useState(
+    existingRecord?.samplingTime ?? SHIFT_SAMPLING_TIME[initialShift] ?? "07.30"
+  );
   const [remark, setRemark] = useState(existingRecord?.remark ?? "");
 
   // Checklists & Measurements
@@ -631,18 +635,18 @@ export default function InspectionInputForm({
             />
           </div>
 
-          {/* NUMERIC INSPECTION TIME (NO SLOW SYSTEM TIME PICKER) */}
+          {/* INSPECTION TIME (FORMAT HH.MM IDENTICAL TO SAMPLING TIME) */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Inspection Time (Angka)
+              Inspection Time
             </label>
             <input
-              type="number"
-              inputMode="numeric"
+              type="text"
+              inputMode="decimal"
               value={inspectionTime}
               onChange={(e) => setInspectionTime(e.target.value)}
-              placeholder="0830 / 1 / 2"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm font-bold"
+              placeholder="07.30"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm"
             />
           </div>
 
@@ -694,7 +698,10 @@ export default function InspectionInputForm({
                 <button
                   key={s}
                   type="button"
-                  onClick={() => setShift(s)}
+                  onClick={() => {
+                    setShift(s);
+                    setSamplingTime(SHIFT_SAMPLING_TIME[s] ?? "07.30");
+                  }}
                   className={`rounded-xl border py-2.5 text-sm font-bold ${
                     shift === s
                       ? "border-slate-900 bg-slate-900 text-white"
@@ -743,9 +750,10 @@ export default function InspectionInputForm({
             <label className="mb-1 block text-xs font-semibold text-slate-600">Sampling Time</label>
             <input
               type="text"
+              inputMode="decimal"
               value={samplingTime}
               onChange={(e) => setSamplingTime(e.target.value)}
-              placeholder="08:30"
+              placeholder="07.30"
               className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm"
             />
           </div>

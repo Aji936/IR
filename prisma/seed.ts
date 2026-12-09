@@ -582,8 +582,10 @@ async function main() {
     },
   });
 
-  // 4. AUTO-IMPORT ALL 8 MASTER PART TEMPLATES FROM Gear 0840, Gear 0870, AND Helical Gear 0620
-  const importedJsonPath = path.resolve(process.cwd(), "public", "templates", "imported-8-parts.json");
+  // 4. AUTO-IMPORT ALL BATCH EXCEL MASTER PART TEMPLATES (Gear 0840/0870, Helical 0620/0730, Housing Gear 0020/0030/3971/3980/3991/4000)
+  const batchJsonPath = path.resolve(process.cwd(), "public", "templates", "batch-imported-parts.json");
+  const fallback8Path = path.resolve(process.cwd(), "public", "templates", "imported-8-parts.json");
+  const importedJsonPath = fs.existsSync(batchJsonPath) ? batchJsonPath : fallback8Path;
   if (fs.existsSync(importedJsonPath)) {
     const importedParts = JSON.parse(fs.readFileSync(importedJsonPath, "utf-8")) as Array<{
       registerNo: string;
@@ -652,12 +654,14 @@ async function main() {
         });
       }
       // Auto-seed unique Grade Material
-      if (tpl.gradeMaterial) {
-        const resinType = tpl.gradeMaterial.includes("PA9T")
-          ? "PA9T (Polyamide 9T + 30% GF)"
-          : tpl.gradeMaterial.includes("POM") || tpl.gradeMaterial.includes("DELRIN")
-            ? "POM (Delrin Homopolymer)"
-            : null;
+      if (tpl.gradeMaterial && tpl.gradeMaterial !== "-") {
+        const resinType = tpl.gradeMaterial.toLowerCase().includes("mytex")
+          ? "PP Compound (Mytex APG25)"
+          : tpl.gradeMaterial.includes("PA9T")
+            ? "PA9T (Polyamide 9T + 30% GF)"
+            : tpl.gradeMaterial.includes("POM") || tpl.gradeMaterial.includes("DELRIN")
+              ? "POM (Delrin Homopolymer)"
+              : null;
         await prisma.masterGrade.upsert({
           where: { gradeName: tpl.gradeMaterial },
           update: resinType ? { resinType } : {},
@@ -684,10 +688,15 @@ async function main() {
         }
       }
 
-      // Replace/create this PartTemplate idempotently by registerNo without touching WORM GEAR
-      await prisma.partTemplate.deleteMany({
-        where: { registerNo: tpl.registerNo },
+      // Deduplicate by composite (partName, registerNo, moldNo) so shared registerNo across different parts never collide
+      const existing = await prisma.partTemplate.findFirst({
+        where: {
+          partName: tpl.partName,
+          registerNo: tpl.registerNo,
+          moldNo: tpl.moldNo,
+        },
       });
+      if (existing) continue;
 
       await prisma.partTemplate.create({
         data: {
@@ -721,10 +730,10 @@ async function main() {
         },
       });
     }
-    console.log(`Imported ${importedParts.length} new Master Parts & synced all Master Data tables!`);
+    console.log(`Synced ${importedParts.length} Excel Master Parts & all Master Data tables!`);
   }
 
-  console.log("Re-seeded exact WORM GEAR (IR.INJ.009.24 Rev.02) + 8 Excel templates!");
+  console.log("Seed complete: WORM GEAR + all Excel Master Templates ready!");
 }
 
 main()

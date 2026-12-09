@@ -1,248 +1,271 @@
+.
 <!DOCTYPE html>
 <html lang="id">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Inspection Record — Koneksi Server</title>
-    <style>
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-        background: #0f172a;
-        color: #f8fafc;
-        display: flex;
-        min-height: 100vh;
-        align-items: center;
-        justify-content: center;
-        padding: 20px;
-      }
-      .card {
-        width: 100%;
-        max-width: 420px;
-        background: #1e293b;
-        border: 1px solid #334155;
-        border-radius: 18px;
-        padding: 22px;
-        box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
-      }
-      .badge {
-        display: inline-block;
-        background: #1d4ed8;
-        color: #dbeafe;
-        font-size: 11px;
-        font-weight: 700;
-        padding: 4px 10px;
-        border-radius: 999px;
-        margin-bottom: 10px;
-      }
-      h1 {
-        font-size: 19px;
-        margin: 0 0 6px;
-      }
-      p {
-        font-size: 13px;
-        color: #cbd5e1;
-        line-height: 1.5;
-        margin: 0 0 14px;
-      }
-      .status-list {
-        background: #0f172a;
-        border: 1px solid #334155;
-        border-radius: 12px;
-        padding: 10px 12px;
-        margin-bottom: 14px;
-        font-size: 12px;
-      }
-      .status-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 5px 0;
-        border-bottom: 1px solid #1e293b;
-      }
-      .status-row:last-child {
-        border-bottom: none;
-      }
-      .mono {
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        color: #7dd3fc;
-      }
-      .pill {
-        font-size: 11px;
-        font-weight: 700;
-        padding: 2px 8px;
-        border-radius: 6px;
-      }
-      .pill.wait {
-        background: #334155;
-        color: #e2e8f0;
-      }
-      .pill.ok {
-        background: #15803d;
-        color: #dcfce7;
-      }
-      .pill.fail {
-        background: #991b1b;
-        color: #fee2e2;
-      }
-      label {
-        display: block;
-        font-size: 12px;
-        font-weight: 600;
-        color: #94a3b8;
-        margin-bottom: 6px;
-      }
-      input {
-        width: 100%;
-        padding: 12px;
-        border-radius: 10px;
-        border: 1px solid #475569;
-        background: #0f172a;
-        color: #f8fafc;
-        font-size: 14px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        margin-bottom: 10px;
-      }
-      button {
-        background: #2563eb;
-        color: #fff;
-        border: none;
-        border-radius: 10px;
-        padding: 12px 16px;
-        font-size: 14px;
-        font-weight: 700;
-        width: 100%;
-        cursor: pointer;
-      }
-      button.secondary {
-        background: #334155;
-        margin-top: 8px;
-      }
-      .tips {
-        margin-top: 14px;
-        font-size: 11.5px;
-        color: #94a3b8;
-        line-height: 1.5;
-      }
-    </style>
-  </head>
-  <body>
-    <div class="card">
-      <div class="badge">QA-QC INJECTION SYSTEM</div>
-      <h1>INSPECTION RECORD</h1>
-      <p id="msg">Mencari server lokal di jaringan Wi-Fi / LAN...</p>
 
-      <div class="status-list" id="statusList"></div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Inspection Record — Koneksi Server</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
 
-      <label for="customUrl">Alamat Server Lokal (IP PC : Port)</label>
-      <input id="customUrl" type="url" placeholder="http://192.168.3.254:3000" />
-      <button id="btnConnect" type="button">Hubungkan ke Server</button>
-      <button id="btnScan" type="button" class="secondary">Scan Ulang IP Server</button>
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
 
-      <div class="tips">
-        <strong>Jika gagal terhubung:</strong><br />
-        1. Pastikan HP &amp; PC server berada di jaringan Wi-Fi/router yang sama.<br />
-        2. Pastikan server berjalan (<code>npm.cmd run start</code>) dan TCP Port <code>3000</code> diizinkan di Windows Defender Firewall.
-      </div>
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+    }
+
+    .badge {
+      display: inline-block;
+      background: #1d4ed8;
+      color: #dbeafe;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: 19px;
+      margin: 0 0 6px;
+    }
+
+    p {
+      font-size: 13px;
+      color: #cbd5e1;
+      line-height: 1.5;
+      margin: 0 0 14px;
+    }
+
+    .status-list {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      font-size: 12px;
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 0;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    .status-row:last-child {
+      border-bottom: none;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #7dd3fc;
+    }
+
+    .pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .pill.wait {
+      background: #334155;
+      color: #e2e8f0;
+    }
+
+    .pill.ok {
+      background: #15803d;
+      color: #dcfce7;
+    }
+
+    .pill.fail {
+      background: #991b1b;
+      color: #fee2e2;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-bottom: 10px;
+    }
+
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      width: 100%;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #334155;
+      margin-top: 8px;
+    }
+
+    .tips {
+      margin-top: 14px;
+      font-size: 11.5px;
+      color: #94a3b8;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <div class="badge">QA-QC INJECTION SYSTEM</div>
+    <h1>INSPECTION RECORD</h1>
+    <p id="msg">Mencari server lokal di jaringan Wi-Fi / LAN...</p>
+
+    <div class="status-list" id="statusList"></div>
+
+    <label for="customUrl">Alamat Server Lokal (IP PC : Port)</label>
+    <input id="customUrl" type="url" placeholder="http://192.168.3.254:3000" />
+    <button id="btnConnect" type="button">Hubungkan ke Server</button>
+    <button id="btnScan" type="button" class="secondary">Scan Ulang IP Server</button>
+
+    <div class="tips">
+      <strong>Jika gagal terhubung:</strong><br />
+      1. Pastikan HP &amp; PC server berada di jaringan Wi-Fi/router yang sama.<br />
+      2. Pastikan server berjalan (<code>npm.cmd run start</code>) dan TCP Port <code>3000</code> diizinkan di Windows
+      Defender Firewall.
     </div>
+  </div>
 
-    <script>
-      const DEFAULT_CANDIDATES = [
-        "http://192.168.4.7:3000",
-        "http://192.168.3.76:3000",
-        "http://192.168.3.254:3000",
-      ];
+  <script>
+    const DEFAULT_CANDIDATES = [
+      "http://192.168.4.7:3000",
+      "http://192.168.3.76:3000",
+      "http://192.168.3.254:3000",
+    ];
 
-      const saved = localStorage.getItem("ir_server_url");
-      const candidates = Array.from(
-        new Set([saved, ...DEFAULT_CANDIDATES].filter(Boolean))
-      );
+    const saved = localStorage.getItem("ir_server_url");
+    const candidates = Array.from(
+      new Set([saved, ...DEFAULT_CANDIDATES].filter(Boolean))
+    );
 
-      const inputEl = document.getElementById("customUrl");
-      const listEl = document.getElementById("statusList");
-      const msgEl = document.getElementById("msg");
-      inputEl.value = saved || DEFAULT_CANDIDATES[0];
+    const inputEl = document.getElementById("customUrl");
+    const listEl = document.getElementById("statusList");
+    const msgEl = document.getElementById("msg");
+    inputEl.value = saved || DEFAULT_CANDIDATES[0];
 
-      function normalizeUrl(raw) {
-        let u = (raw || "").trim().replace(/\/+$/, "");
-        if (u && !/^https?:\/\//i.test(u)) u = "http://" + u;
-        return u;
+    function normalizeUrl(raw) {
+      let u = (raw || "").trim().replace(/\/+$/, "");
+      if (u && !/^https?:\/\//i.test(u)) u = "http://" + u;
+      return u;
+    }
+
+    async function probe(url) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3500);
+      try {
+        const res = await fetch(url + "/api/health", {
+          method: "GET",
+          mode: "cors",
+          cache: "no-store",
+          signal: ctrl.signal,
+        });
+        clearTimeout(timer);
+        return res.ok;
+      } catch {
+        clearTimeout(timer);
+        return false;
       }
+    }
 
-      async function probe(url) {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 3500);
-        try {
-          const res = await fetch(url + "/api/health", {
-            method: "GET",
-            mode: "cors",
-            cache: "no-store",
-            signal: ctrl.signal,
-          });
-          clearTimeout(timer);
-          return res.ok;
-        } catch {
-          clearTimeout(timer);
-          return false;
-        }
-      }
+    async function scanAndConnect() {
+      msgEl.textContent = "Mengecek koneksi ke server lokal...";
+      listEl.innerHTML = candidates
+        .map(
+          (u, i) =>
+            '<div class="status-row"><span class="mono">' +
+            u +
+            '</span><span id="st-' +
+            i +
+            '" class="pill wait">Cek...</span></div>'
+        )
+        .join("");
 
-      async function scanAndConnect() {
-        msgEl.textContent = "Mengecek koneksi ke server lokal...";
-        listEl.innerHTML = candidates
-          .map(
-            (u, i) =>
-              '<div class="status-row"><span class="mono">' +
-              u +
-              '</span><span id="st-' +
-              i +
-              '" class="pill wait">Cek...</span></div>'
-          )
-          .join("");
-
-        for (let i = 0; i < candidates.length; i++) {
-          const url = candidates[i];
-          const ok = await probe(url);
-          const badge = document.getElementById("st-" + i);
-          if (ok) {
-            if (badge) {
-              badge.textContent = "TERHUBUNG";
-              badge.className = "pill ok";
-            }
-            localStorage.setItem("ir_server_url", url);
-            msgEl.textContent = "Server ditemukan! Membuka aplikasi...";
-            window.location.replace(url);
-            return;
-          } else if (badge) {
-            badge.textContent = "Tidak Terjangkau";
-            badge.className = "pill fail";
-          }
-        }
-        msgEl.textContent =
-          "Server belum terjangkau otomatis. Periksa Wi-Fi/Firewall atau masukkan IP PC secara manual di bawah:";
-      }
-
-      document.getElementById("btnConnect").addEventListener("click", async () => {
-        const url = normalizeUrl(inputEl.value);
-        if (!url) return;
-        msgEl.textContent = "Menghubungkan ke " + url + "...";
-        localStorage.setItem("ir_server_url", url);
+      for (let i = 0; i < candidates.length; i++) {
+        const url = candidates[i];
         const ok = await probe(url);
+        const badge = document.getElementById("st-" + i);
         if (ok) {
+          if (badge) {
+            badge.textContent = "TERHUBUNG";
+            badge.className = "pill ok";
+          }
+          localStorage.setItem("ir_server_url", url);
+          msgEl.textContent = "Server ditemukan! Membuka aplikasi...";
           window.location.replace(url);
-        } else {
-          msgEl.textContent =
-            "Gagal terhubung ke " +
-            url +
-            ". Pastikan server aktif dan port 3000 terbuka di Firewall PC.";
+          return;
+        } else if (badge) {
+          badge.textContent = "Tidak Terjangkau";
+          badge.className = "pill fail";
         }
-      });
+      }
+      msgEl.textContent =
+        "Server belum terjangkau otomatis. Periksa Wi-Fi/Firewall atau masukkan IP PC secara manual di bawah:";
+    }
 
-      document.getElementById("btnScan").addEventListener("click", scanAndConnect);
-      scanAndConnect();
-    </script>
-  </body>
+    document.getElementById("btnConnect").addEventListener("click", async () => {
+      const url = normalizeUrl(inputEl.value);
+      if (!url) return;
+      msgEl.textContent = "Menghubungkan ke " + url + "...";
+      localStorage.setItem("ir_server_url", url);
+      const ok = await probe(url);
+      if (ok) {
+        window.location.replace(url);
+      } else {
+        msgEl.textContent =
+          "Gagal terhubung ke " +
+          url +
+          ". Pastikan server aktif dan port 3000 terbuka di Firewall PC.";
+      }
+    });
+
+    document.getElementById("btnScan").addEventListener("click", scanAndConnect);
+    scanAndConnect();
+  </script>
+</body>
+
 </html>

@@ -94,6 +94,7 @@ export async function POST(req: NextRequest) {
       appearanceResults,
       materialResults,
       measurementValues,
+      baseAcsResult: body.baseAcsResult ?? null,
     });
 
     const created = await prisma.inspectionRecord.create({
@@ -103,6 +104,9 @@ export async function POST(req: NextRequest) {
         moldNo: body.moldNo ? String(body.moldNo) : part.moldNo,
         gradeMaterial: body.gradeMaterial ? String(body.gradeMaterial) : part.gradeMaterial,
         cavityCount: effectiveCavityCount,
+        partWeight1Cav: body.partWeight1Cav ? String(body.partWeight1Cav) : null,
+        partWeightAllCav: body.partWeightAllCav ? String(body.partWeightAllCav) : null,
+        baseAcsResult: body.baseAcsResult ? String(body.baseAcsResult) : null,
         productionDate: String(body.productionDate ?? ""),
         inspectionDate: String(body.inspectionDate ?? ""),
         inspectionTime: String(body.inspectionTime ?? ""),

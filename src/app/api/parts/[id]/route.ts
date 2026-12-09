@@ -87,6 +87,20 @@ export async function PUT(
           modelCustomer: String(body.modelCustomer ?? existing.modelCustomer).trim(),
           moldNo: String(body.moldNo ?? existing.moldNo).trim(),
           cavityCount,
+          cavityLabels:
+            body.cavityLabels !== undefined
+              ? body.cavityLabels
+                ? typeof body.cavityLabels === "string"
+                  ? body.cavityLabels
+                  : JSON.stringify(body.cavityLabels)
+                : null
+              : existing.cavityLabels,
+          hasPartWeight:
+            body.hasPartWeight !== undefined ? Boolean(body.hasPartWeight) : existing.hasPartWeight,
+          hasBaseAcs:
+            body.hasBaseAcs !== undefined ? Boolean(body.hasBaseAcs) : existing.hasBaseAcs,
+          defaultRemark:
+            body.defaultRemark !== undefined ? body.defaultRemark || null : existing.defaultRemark,
           logoUrl: body.logoUrl !== undefined ? body.logoUrl || null : existing.logoUrl,
           drawingUrl: body.drawingUrl !== undefined ? body.drawingUrl || null : existing.drawingUrl,
           specDrawingUrl:
@@ -197,6 +211,8 @@ export async function PUT(
             where: { id: m.id },
             data: {
               sortOrder: idx + 1,
+              blockOrder: Number(m.blockOrder) || 1,
+              blockName: String(m.blockName || "MEASURE RESULT"),
               itemLabel: String(m.itemLabel || idx + 1),
               itemName: m.itemName ? String(m.itemName) : null,
               symbol: m.symbol ? String(m.symbol) : null,
@@ -215,6 +231,8 @@ export async function PUT(
             data: {
               partId: id,
               sortOrder: idx + 1,
+              blockOrder: Number(m.blockOrder) || 1,
+              blockName: String(m.blockName || "MEASURE RESULT"),
               itemLabel: String(m.itemLabel || idx + 1),
               itemName: m.itemName ? String(m.itemName) : null,
               symbol: m.symbol ? String(m.symbol) : null,

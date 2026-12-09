@@ -28,6 +28,8 @@ import {
 } from "@/lib/types";
 import {
   computeOverallResult,
+  getCavityLabels,
+  groupMeasurementBlocks,
   judgeMeasurementItem,
   judgeSingleReading,
 } from "@/lib/autoJudge";
@@ -126,7 +128,14 @@ export default function InspectionInputForm({
       ? normalizeTimeColon(existingRecord.samplingTime)
       : SHIFT_SAMPLING_TIME[initialShift] ?? "07:30"
   );
-  const [remark, setRemark] = useState(existingRecord?.remark ?? "");
+  const [partWeight1Cav, setPartWeight1Cav] = useState(existingRecord?.partWeight1Cav ?? "");
+  const [partWeightAllCav, setPartWeightAllCav] = useState(existingRecord?.partWeightAllCav ?? "");
+  const [baseAcsResult, setBaseAcsResult] = useState<CheckStatus>(
+    (existingRecord?.baseAcsResult as CheckStatus) ?? ""
+  );
+  const [remark, setRemark] = useState(
+    existingRecord?.remark ?? selectedPart?.defaultRemark ?? ""
+  );
 
   // Checklists & Measurements
   const [appearanceResults, setAppearanceResults] = useState<ChecklistResultsMap>(
@@ -139,9 +148,22 @@ export default function InspectionInputForm({
     existingRecord?.measurementValues ?? {}
   );
 
-  // UI view state for measurements
+  // UI view state for measurements (multi-block + custom cavity labels)
   const [activeCavity, setActiveCavity] = useState<number>(1);
+  const [activeBlockIdx, setActiveBlockIdx] = useState<number>(0);
   const [measureView, setMeasureView] = useState<"cavity" | "matrix">("cavity");
+
+  const cavityLabels = useMemo(
+    () => getCavityLabels(selectedPart?.cavityLabels, cavityCount),
+    [selectedPart?.cavityLabels, cavityCount]
+  );
+
+  const measurementBlocks = useMemo(
+    () => groupMeasurementBlocks(selectedPart?.measurementItems ?? []),
+    [selectedPart?.measurementItems]
+  );
+
+  const currentBlock = measurementBlocks[activeBlockIdx] ?? measurementBlocks[0];
 
   // Approver lists from Master User
   const inspectorOptions = useMemo(
@@ -204,6 +226,11 @@ export default function InspectionInputForm({
       setGradeMaterial(selectedPart.gradeMaterial);
       setCavityCount(selectedPart.cavityCount);
       setActiveCavity(1);
+      setActiveBlockIdx(0);
+      setPartWeight1Cav("");
+      setPartWeightAllCav("");
+      setBaseAcsResult("");
+      setRemark(selectedPart.defaultRemark ?? "");
       setAppearanceResults({});
       setMaterialResults({});
       setMeasurementValues({});
@@ -264,8 +291,9 @@ export default function InspectionInputForm({
       appearanceResults,
       materialResults,
       measurementValues,
+      baseAcsResult,
     });
-  }, [selectedPart, cavityCount, appearanceResults, materialResults, measurementValues]);
+  }, [selectedPart, cavityCount, appearanceResults, materialResults, measurementValues, baseAcsResult]);
 
   const judgeStats = useMemo(() => {
     let o = 0;
@@ -366,6 +394,9 @@ export default function InspectionInputForm({
         moldNo,
         gradeMaterial,
         cavityCount,
+        partWeight1Cav: selectedPart.hasPartWeight ? partWeight1Cav : null,
+        partWeightAllCav: selectedPart.hasPartWeight ? partWeightAllCav : null,
+        baseAcsResult: selectedPart.hasBaseAcs ? baseAcsResult : null,
         productionDate,
         inspectionDate,
         inspectionTime,
@@ -823,8 +854,82 @@ export default function InspectionInputForm({
               </div>
             );
           })}
+          {selectedPart.hasBaseAcs && (
+            <div className="flex items-center justify-between gap-3 bg-blue-50/40 px-2 py-2.5">
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-900">
+                  Appearence (Other) — Base ACS
+                </div>
+                <div className="text-xs text-slate-500">Limit: Base ACS</div>
+              </div>
+              <div className="flex shrink-0 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setBaseAcsResult("OK")}
+                  className={`min-w-14 rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition ${
+                    baseAcsResult === "OK"
+                      ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-emerald-50"
+                  }`}
+                >
+                  OK
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBaseAcsResult("NG")}
+                  className={`min-w-14 rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition ${
+                    baseAcsResult === "NG"
+                      ? "border-red-600 bg-red-600 text-white shadow-sm"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-red-50"
+                  }`}
+                >
+                  NG
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </section>
+
+      {/* OPTIONAL PART WEIGHT CARD (Gear 0840 & Gear 0870) */}
+      {selectedPart.hasPartWeight && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <Ruler className="h-5 w-5 text-blue-600" />
+            <h2 className="text-base font-bold text-slate-900">
+              Part Weight (1 Cav &amp; All Cav / {cavityCount})
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Part Weight — 1 Cav (gr)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={partWeight1Cav}
+                onChange={(e) => setPartWeight1Cav(e.target.value)}
+                placeholder="Contoh: 2.45 g"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm font-bold"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Part Weight — All Cav (/ {cavityCount}) (gr)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={partWeightAllCav}
+                onChange={(e) => setPartWeightAllCav(e.target.value)}
+                placeholder="Contoh: 9.80 g"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm font-bold"
+              />
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* CARD 5: MATERIAL IDENTIFICATION (1-TAP OK / NG) */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -932,11 +1037,47 @@ export default function InspectionInputForm({
           </div>
         </div>
 
+        {/* MULTI-BLOCK / ANNEAL STAGE SELECTOR (when template has >1 measurement block) */}
+        {measurementBlocks.length > 1 && (
+          <div className="mb-3 flex gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+            {measurementBlocks.map((blk, bIdx) => {
+              const hasBlockNG = blk.items.some(
+                (it) => judgeMeasurementItem(it, measurementValues, cavityCount) === "NG"
+              );
+              const hasBlockOK = blk.items.some(
+                (it) => judgeMeasurementItem(it, measurementValues, cavityCount) === "OK"
+              );
+              const active = activeBlockIdx === bIdx;
+              return (
+                <button
+                  key={`${blk.blockOrder}-${blk.blockName}`}
+                  type="button"
+                  onClick={() => setActiveBlockIdx(bIdx)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition ${
+                    active
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "bg-white text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      hasBlockNG ? "bg-red-500" : hasBlockOK ? "bg-emerald-500" : "bg-slate-300"
+                    }`}
+                  />
+                  <span>{blk.blockName}</span>
+                  <span className="opacity-70">({blk.items.length})</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {measureView === "cavity" ? (
           <div>
-            {/* Cavity Tabs */}
+            {/* Dynamic Custom Cavity Tabs */}
             <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-              {Array.from({ length: cavityCount }, (_, i) => i + 1).map((cav) => {
+              {cavityLabels.map((cavLabel, idx) => {
+                const cav = idx + 1;
                 const health = getCavityHealth(cav);
                 const dotColor =
                   health === "ng"
@@ -951,22 +1092,22 @@ export default function InspectionInputForm({
                     key={cav}
                     type="button"
                     onClick={() => setActiveCavity(cav)}
-                    className={`inline-flex shrink-0 items-center gap-2 rounded-xl border-2 px-4 py-2 text-sm font-bold transition ${
+                    className={`inline-flex shrink-0 items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
                       activeCavity === cav
                         ? "border-blue-600 bg-blue-600 text-white shadow-sm"
                         : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
                     <span className={`h-2.5 w-2.5 rounded-full ${dotColor}`} />
-                    Cav. {cav}
+                    {cavLabel}
                   </button>
                 );
               })}
             </div>
 
-            {/* Cards for each Measurement Item in Active Cavity */}
+            {/* Cards for each Measurement Item in Active Block & Active Cavity */}
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {selectedPart.measurementItems.map((item) => {
+              {(currentBlock?.items ?? []).map((item) => {
                 const key = item.id ?? item.itemLabel;
                 const reading = measurementValues[key]?.[String(activeCavity)] ?? {
                   n1: "",
@@ -1051,7 +1192,7 @@ export default function InspectionInputForm({
                           <div key={sampleKey}>
                             <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-500">
                               <span>
-                                Cav.{activeCavity} — n={sIdx + 1}
+                                {cavityLabels[activeCavity - 1] ?? `Cav. ${activeCavity}`} — n={sIdx + 1}
                               </span>
                               {code && (
                                 <span
@@ -1130,7 +1271,7 @@ export default function InspectionInputForm({
                 <tr className="bg-slate-100 font-bold text-slate-700">
                   <th className="w-12 border border-slate-200 px-1 py-1.5">Cav</th>
                   <th className="w-8 border border-slate-200 px-1 py-1.5">n</th>
-                  {selectedPart.measurementItems.map((m) => (
+                  {(currentBlock?.items ?? []).map((m) => (
                     <th key={m.id ?? m.itemLabel} className="border border-slate-200 px-1 py-1">
                       <div className="font-mono text-[10px] font-extrabold text-slate-900">
                         {m.itemLabel}
@@ -1145,21 +1286,22 @@ export default function InspectionInputForm({
                 </tr>
               </thead>
               <tbody>
-                {Array.from({ length: cavityCount }, (_, idx) => idx + 1).map((cav) =>
-                  (["n1", "n2"] as const).map((sampleKey, sIdx) => (
+                {cavityLabels.map((cavLabel, idx) => {
+                  const cav = idx + 1;
+                  return (["n1", "n2"] as const).map((sampleKey, sIdx) => (
                     <tr key={`${cav}-${sampleKey}`} className="hover:bg-slate-50">
                       {sIdx === 0 && (
                         <td
                           rowSpan={2}
-                          className="border border-slate-200 bg-slate-50 px-1 font-bold text-slate-800"
+                          className="border border-slate-200 bg-slate-50 px-1 text-[10px] font-bold text-slate-800"
                         >
-                          C{cav}
+                          {cavLabel}
                         </td>
                       )}
                       <td className="border border-slate-200 bg-slate-50/50 px-0.5 text-[10px] font-medium text-slate-500">
                         {sIdx + 1}
                       </td>
-                      {selectedPart.measurementItems.map((item) => {
+                      {(currentBlock?.items ?? []).map((item) => {
                         const key = item.id ?? item.itemLabel;
                         const val = measurementValues[key]?.[String(cav)]?.[sampleKey] ?? "";
                         const code = judgeSingleReading(val, item);
@@ -1203,13 +1345,13 @@ export default function InspectionInputForm({
                         );
                       })}
                     </tr>
-                  ))
-                )}
+                  ));
+                })}
                 <tr className="bg-slate-100 font-extrabold">
                   <td colSpan={2} className="border border-slate-200 py-1.5 text-[10px]">
                     Decision
                   </td>
-                  {selectedPart.measurementItems.map((item) => {
+                  {(currentBlock?.items ?? []).map((item) => {
                     const dec = judgeMeasurementItem(item, measurementValues, cavityCount);
                     return (
                       <td

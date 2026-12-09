@@ -32,6 +32,8 @@ export interface PartRevisionDTO {
 export interface MeasurementItemDTO {
   id?: string;
   sortOrder: number;
+  blockOrder?: number;
+  blockName?: string;
   itemLabel: string;
   itemName?: string | null;
   symbol?: CharacteristicSymbol | string | null;
@@ -57,6 +59,10 @@ export interface PartTemplateDTO {
   modelCustomer: string;
   moldNo: string;
   cavityCount: number;
+  cavityLabels?: string[] | string | null;
+  hasPartWeight?: boolean;
+  hasBaseAcs?: boolean;
+  defaultRemark?: string | null;
   logoUrl?: string | null;
   drawingUrl: string | null;
   specDrawingUrl?: string | null;
@@ -154,6 +160,9 @@ export interface InspectionRecordDTO {
   moldNo?: string | null;
   gradeMaterial?: string | null;
   cavityCount?: number | null;
+  partWeight1Cav?: string | null;
+  partWeightAllCav?: string | null;
+  baseAcsResult?: string | null;
   productionDate: string;
   inspectionDate: string;
   inspectionTime: string;

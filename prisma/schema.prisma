@@ -80,6 +80,10 @@ model PartTemplate {
   modelCustomer    String
   moldNo           String
   cavityCount      Int               @default(4)
+  cavityLabels     String?           // JSON string array, e.g. ["Cav K13","Cav K14","Cav K15","Cav K16"]
+  hasPartWeight    Boolean           @default(false)
+  hasBaseAcs       Boolean           @default(false)
+  defaultRemark    String?
   logoUrl          String?           @default("/images/templates/company-logo-kepi.png")
   drawingUrl       String?
   specDrawingUrl   String?
@@ -138,6 +142,8 @@ model MeasurementItem {
   id            String       @id @default(cuid())
   partId        String
   sortOrder     Int          @default(0)
+  blockOrder    Int          @default(1)
+  blockName     String       @default("MEASURE RESULT")
   itemLabel     String
   itemName      String?
   symbol        String?
@@ -160,6 +166,9 @@ model InspectionRecord {
   moldNo            String?
   gradeMaterial     String?
   cavityCount       Int?
+  partWeight1Cav    String?
+  partWeightAllCav  String?
+  baseAcsResult     String?
   productionDate    String
   inspectionDate    String
   inspectionTime    String

@@ -2,7 +2,12 @@
 
 import React from "react";
 import { InspectionRecordDTO, MeasurementItemDTO, PartTemplateDTO } from "@/lib/types";
-import { judgeMeasurementItem, judgeSingleReading } from "@/lib/autoJudge";
+import {
+  getCavityLabels,
+  groupMeasurementBlocks,
+  judgeMeasurementItem,
+  judgeSingleReading,
+} from "@/lib/autoJudge";
 
 interface InspectionReportSheetProps {
   record: InspectionRecordDTO;
@@ -49,18 +54,11 @@ function formatTimeColon(val: string | null | undefined): string {
 }
 
 export default function InspectionReportSheet({ record, part }: InspectionReportSheetProps) {
-  // Fit all measurement items cleanly in 1 full frame (minimum 8 slots, no excess empty horizontal bloat)
-  const displayColCount = Math.max(8, part.measurementItems.length);
-  const paddedItems: (MeasurementItemDTO | null)[] = Array.from(
-    { length: displayColCount },
-    (_, idx) => part.measurementItems[idx] ?? null
-  );
-
-  // Proportional column widths compressing 4(a), 4(b), 4(c), 5(Go), 5(Stop)
-  const totalWeight = paddedItems.reduce((sum, item) => sum + getColumnWeight(item), 0);
-  const measAreaPercent = 87.6;
-
   const activeCavityCount = record.cavityCount ?? part.cavityCount;
+  const cavityLabels = getCavityLabels(part.cavityLabels, activeCavityCount);
+  const measurementBlocks = groupMeasurementBlocks(part.measurementItems);
+  const isMultiBlock = measurementBlocks.length > 1 || activeCavityCount > 4;
+
   const activeModelCustomer = record.modelCustomer || part.modelCustomer;
   const activeMoldNo = record.moldNo || part.moldNo;
   const activeGradeMaterial = record.gradeMaterial || part.gradeMaterial;
@@ -79,7 +77,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
   const isNG = record.overallResult === "NG";
 
   return (
-    <div className="ir-sheet mx-auto shadow-xl">
+    <div className={`ir-sheet mx-auto shadow-xl ${isMultiBlock ? "ir-sheet-multipage" : ""}`}>
       {/* ==================== 1. HEADER ATAS (R1-R3) ==================== */}
       <table className="w-full table-fixed">
         <colgroup>
@@ -378,6 +376,37 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                   </tr>
                 );
               })}
+              {part.hasBaseAcs && (
+                <tr className="bg-blue-50/40">
+                  <td className="border-l-0 text-center font-bold">
+                    {part.appearanceItems.length + 1}
+                  </td>
+                  <td className="truncate font-semibold">Appearence (Other)</td>
+                  <td className="text-center font-semibold">Base ACS</td>
+                  <td className="text-center">
+                    <span
+                      className={
+                        record.baseAcsResult === "OK"
+                          ? "ir-circle-mark text-[6.2px]"
+                          : "text-[6.2px] text-slate-400"
+                      }
+                    >
+                      OK
+                    </span>
+                  </td>
+                  <td className="border-r-0 text-center">
+                    <span
+                      className={
+                        record.baseAcsResult === "NG"
+                          ? "ir-circle-mark border-red-700 bg-red-50 text-[6.2px] text-red-700"
+                          : "text-[6.2px] text-slate-400"
+                      }
+                    >
+                      NG
+                    </span>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
 
@@ -451,6 +480,19 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                   {record.materialLotNo || ""}
                 </td>
               </tr>
+              {part.hasPartWeight && (
+                <tr className="bg-slate-50">
+                  <td colSpan={2} className="border-l-0 font-bold">
+                    Part Weight
+                  </td>
+                  <td className="text-center font-mono text-[6.3px]">
+                    1 cav: <strong>{record.partWeight1Cav || "-"}</strong>
+                  </td>
+                  <td colSpan={2} className="border-r-0 text-center font-mono text-[6.3px]">
+                    All/{activeCavityCount}: <strong>{record.partWeightAllCav || "-"}</strong>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
 
@@ -501,252 +543,74 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
         </div>
       </div>
 
-      {/* ==================== 5. TABEL PENGUKURAN BAWAH (1 FULL FRAME, COMPRESSED 4a-5Stop) ==================== */}
-      <table className="w-full table-fixed text-[6.8px]">
-        <colgroup>
-          <col style={{ width: "2.8%" }} />
-          <col style={{ width: "5.2%" }} />
-          <col style={{ width: "2.0%" }} />
-          <col style={{ width: "2.4%" }} />
-          {paddedItems.map((item, idx) => {
-            const pct = (getColumnWeight(item) / totalWeight) * measAreaPercent;
-            return <col key={`mcol-${idx}`} style={{ width: `${pct.toFixed(2)}%` }} />;
-          })}
-        </colgroup>
-        <tbody>
-          {/* Row 46: Item + ★ / ☸ Symbols */}
-          <tr className="bg-slate-50 font-bold">
-            <td colSpan={4} className="ir-thick-right border-t-0 border-l-0 text-center">
-              Item
-            </td>
-            {paddedItems.map((m, idx) => {
-              const compact = isCompressedColumn(m);
-              return (
-                <td
-                  key={`hdr-${idx}`}
-                  className={`border-t-0 text-center font-bold ${
-                    compact ? "px-0.5 text-[6px]" : "text-[7px]"
-                  } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
-                >
-                  {m ? (
-                    <div className="inline-flex items-center justify-center gap-0.5">
-                      {m.symbol === "STAR" && (
-                        <img
-                          src="/images/templates/symbol-star-critical.png"
-                          alt="★"
-                          className="h-2.5 w-2.5 object-contain"
-                        />
-                      )}
-                      {m.symbol === "WHEEL" && (
-                        <img
-                          src="/images/templates/symbol-wheel-special.png"
-                          alt="☸"
-                          className="h-2.5 w-2.5 object-contain"
-                        />
-                      )}
-                      <span>{m.itemLabel.replace(/\s+/g, "")}</span>
-                    </div>
-                  ) : (
-                    ""
-                  )}
-                </td>
-              );
-            })}
-          </tr>
+      {/* ==================== 5. TABEL PENGUKURAN BAWAH (MULTI-BLOCK + CUSTOM CAVITIES) ==================== */}
+      {measurementBlocks.map((block, bIdx) => {
+        const displayColCount = Math.max(8, block.items.length);
+        const paddedItems: (MeasurementItemDTO | null)[] = Array.from(
+          { length: displayColCount },
+          (_, idx) => block.items[idx] ?? null
+        );
+        const totalWeight = paddedItems.reduce((sum, item) => sum + getColumnWeight(item), 0);
+        const measAreaPercent = 87.6;
 
-          {/* Row 47-48: Basic (compact wrapping for 4(a), 4(b), 4(c), 5(Go), 5(Stop)) */}
-          <tr className="h-[24px]">
-            <td colSpan={4} className="ir-thick-right border-l-0 text-center font-bold">
-              Basic
-            </td>
-            {paddedItems.map((m, idx) => {
-              const isLast = idx === paddedItems.length - 1;
-              const compact = isCompressedColumn(m);
-              if (!m) {
-                return <td key={`basic-${idx}`} className={isLast ? "border-r-0" : ""} />;
-              }
-              const hasSplitTol = Boolean(m.tolUpper || m.tolLower);
-              return (
-                <td
-                  key={`basic-${idx}`}
-                  className={`text-center leading-[1.05] ${
-                    compact ? "px-0.5 py-0.5 text-[5.5px]" : "p-0.5 text-[6.5px]"
-                  } ${isLast ? "border-r-0" : ""}`}
-                >
-                  {hasSplitTol ? (
-                    <div className="flex items-center justify-center gap-0.5">
-                      <span className={`font-mono font-semibold ${compact ? "text-[6px]" : "text-[7px]"}`}>
-                        {m.basic}
-                      </span>
-                      <div className="flex flex-col border-l border-dotted border-black pl-0.5 text-[5.2px] leading-none">
-                        <span>{m.tolUpper || ""}</span>
-                        <span className="border-t border-dotted border-black pt-0.5">
-                          {m.tolLower || ""}
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <span className="block break-words">{m.basic}</span>
-                  )}
-                </td>
-              );
-            })}
-          </tr>
-
-          {/* Tolerance Max */}
-          <tr>
-            <td colSpan={4} className="ir-thick-right border-l-0 text-center font-bold">
-              Tolerance Max
-            </td>
-            {paddedItems.map((m, idx) => {
-              const compact = isCompressedColumn(m);
-              return (
-                <td
-                  key={`max-${idx}`}
-                  className={`text-center font-mono ${
-                    compact ? "px-0.5 text-[6px]" : "text-[6.8px]"
-                  } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
-                >
-                  {m?.toleranceMax ?? ""}
-                </td>
-              );
-            })}
-          </tr>
-
-          {/* Tolerance Min */}
-          <tr>
-            <td colSpan={4} className="ir-thick-right border-l-0 text-center font-bold">
-              Tolerance Min
-            </td>
-            {paddedItems.map((m, idx) => {
-              const compact = isCompressedColumn(m);
-              return (
-                <td
-                  key={`min-${idx}`}
-                  className={`text-center font-mono ${
-                    compact ? "px-0.5 text-[6px]" : "text-[6.8px]"
-                  } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
-                >
-                  {m?.toleranceMin ?? ""}
-                </td>
-              );
-            })}
-          </tr>
-
-          {/* Instrument Use */}
-          <tr>
-            <td colSpan={4} className="ir-thick-right border-l-0 text-center font-bold">
-              Instrument Use
-            </td>
-            {paddedItems.map((m, idx) => {
-              const compact = isCompressedColumn(m);
-              return (
-                <td
-                  key={`ins-${idx}`}
-                  className={`text-center font-semibold ${
-                    compact ? "px-0.5 text-[6px]" : "text-[6.8px]"
-                  } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
-                >
-                  {m?.instrumentUse ?? ""}
-                </td>
-              );
-            })}
-          </tr>
-
-          {/* Equipment No. */}
-          <tr>
-            <td colSpan={4} className="ir-thick-bottom ir-thick-right border-l-0 text-center font-bold">
-              Equipment No.
-            </td>
-            {paddedItems.map((m, idx) => {
-              const compact = isCompressedColumn(m);
-              return (
-                <td
-                  key={`eq-${idx}`}
-                  className={`ir-thick-bottom text-center font-mono ${
-                    compact ? "px-0.5 text-[5.6px]" : "text-[6.3px]"
-                  } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
-                >
-                  {m?.equipmentNo ?? ""}
-                </td>
-              );
-            })}
-          </tr>
-
-          {/* Measure Result Rows per Cavity (n=1, n=2) */}
-          {Array.from({ length: activeCavityCount }, (_, cIdx) => cIdx + 1).map((cav) =>
-            (["n1", "n2"] as const).map((sampleKey, sIdx) => (
-              <tr key={`cav-${cav}-${sampleKey}`}>
-                {cav === 1 && sIdx === 0 && (
+        return (
+          <table
+            key={`mblock-${block.blockOrder}-${bIdx}`}
+            className="ir-meas-block w-full table-fixed text-[6.6px]"
+          >
+            <colgroup>
+              <col style={{ width: "2.8%" }} />
+              <col style={{ width: "5.4%" }} />
+              <col style={{ width: "1.8%" }} />
+              <col style={{ width: "2.4%" }} />
+              {paddedItems.map((item, idx) => {
+                const pct = (getColumnWeight(item) / totalWeight) * measAreaPercent;
+                return <col key={`mcol-${bIdx}-${idx}`} style={{ width: `${pct.toFixed(2)}%` }} />;
+              })}
+            </colgroup>
+            <tbody>
+              {measurementBlocks.length > 1 && (
+                <tr className="bg-slate-200/80">
                   <td
-                    rowSpan={activeCavityCount * 2}
-                    className="border-l-0 p-0 text-center font-bold"
+                    colSpan={4 + paddedItems.length}
+                    className="border-t-0 border-r-0 border-l-0 px-2 py-0.5 text-left text-[7px] font-black uppercase tracking-wider text-slate-900"
                   >
-                    <div
-                      className="mx-auto whitespace-nowrap text-[6.8px] font-bold tracking-wider"
-                      style={{
-                        writingMode: "vertical-rl",
-                        transform: "rotate(180deg)",
-                      }}
-                    >
-                      Measure Result
-                    </div>
+                    {block.blockName} ({block.items.length} Check Points)
                   </td>
-                )}
-                {sIdx === 0 && (
-                  <td rowSpan={2} className="text-center font-bold">
-                    Cav. {cav}
-                  </td>
-                )}
-                <td className="text-center text-[6px]">n</td>
-                <td className="ir-thick-right text-center text-[6px] font-semibold">
-                  {sIdx + 1}
-                </td>
+                </tr>
+              )}
 
-                {paddedItems.map((m, iIdx) => {
-                  const isLast = iIdx === paddedItems.length - 1;
+              <tr className="bg-slate-50 font-bold">
+                <td colSpan={4} className="ir-thick-right border-t-0 border-l-0 text-center">
+                  Item
+                </td>
+                {paddedItems.map((m, idx) => {
                   const compact = isCompressedColumn(m);
-                  if (!m) {
-                    return (
-                      <td
-                        key={`empty-${cav}-${sampleKey}-${iIdx}`}
-                        className={isLast ? "border-r-0" : ""}
-                      />
-                    );
-                  }
-                  const itemKey = m.id ?? m.itemLabel;
-                  const raw = record.measurementValues[itemKey]?.[String(cav)]?.[sampleKey] ?? "";
-                  const code = judgeSingleReading(raw, m);
                   return (
                     <td
-                      key={`val-${cav}-${sampleKey}-${iIdx}`}
-                      className={`text-center font-mono ${
-                        compact ? "px-0.5 text-[6px]" : "text-[6.8px]"
-                      } ${isLast ? "border-r-0" : ""} ${
-                        code === "X"
-                          ? "bg-red-100 font-black text-red-700"
-                          : code === "D"
-                            ? "bg-amber-100 font-bold text-amber-900"
-                            : ""
-                      }`}
+                      key={`hdr-${bIdx}-${idx}`}
+                      className={`border-t-0 text-center font-bold ${
+                        compact || paddedItems.length > 10 ? "px-0.5 text-[5.6px]" : "text-[6.8px]"
+                      } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
                     >
-                      {raw ? (
-                        <span className="inline-flex items-center justify-center gap-0.5">
-                          <span>{raw}</span>
-                          {code && (
-                            <span
-                              className={`text-[5.5px] font-extrabold ${
-                                code === "X"
-                                  ? "text-red-700"
-                                  : code === "D"
-                                    ? "text-amber-800"
-                                    : "text-emerald-800"
-                              }`}
-                            >
-                              {code}
-                            </span>
+                      {m ? (
+                        <div className="inline-flex items-center justify-center gap-0.5">
+                          {m.symbol === "STAR" && (
+                            <img
+                              src="/images/templates/symbol-star-critical.png"
+                              alt="★"
+                              className="h-2.5 w-2.5 object-contain"
+                            />
                           )}
-                        </span>
+                          {m.symbol === "WHEEL" && (
+                            <img
+                              src="/images/templates/symbol-wheel-special.png"
+                              alt="☸"
+                              className="h-2.5 w-2.5 object-contain"
+                            />
+                          )}
+                          <span>{m.itemLabel.replace(/\s+/g, " ").trim()}</span>
+                        </div>
                       ) : (
                         ""
                       )}
@@ -754,40 +618,239 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                   );
                 })}
               </tr>
-            ))
-          )}
 
-          {/* Decision Row */}
-          <tr className="bg-slate-50 font-bold">
-            <td colSpan={4} className="ir-thick-bottom ir-thick-right border-l-0 text-center tracking-widest">
-              D e c i s i o n
-            </td>
-            {paddedItems.map((m, idx) => {
-              const isLast = idx === paddedItems.length - 1;
-              const compact = isCompressedColumn(m);
-              const dec = m
-                ? judgeMeasurementItem(m, record.measurementValues, activeCavityCount)
-                : "";
-              return (
-                <td
-                  key={`dec-${idx}`}
-                  className={`ir-thick-bottom text-center font-extrabold ${
-                    compact ? "px-0.5 text-[6.2px]" : "text-[7px]"
-                  } ${isLast ? "border-r-0" : ""} ${
-                    dec === "NG"
-                      ? "bg-red-100 text-red-700"
-                      : dec === "OK"
-                        ? "text-emerald-800"
-                        : ""
-                  }`}
-                >
-                  {dec}
+              <tr className="h-[22px]">
+                <td colSpan={4} className="ir-thick-right border-l-0 text-center font-bold">
+                  Basic
                 </td>
-              );
-            })}
-          </tr>
-        </tbody>
-      </table>
+                {paddedItems.map((m, idx) => {
+                  const isLast = idx === paddedItems.length - 1;
+                  const compact = isCompressedColumn(m) || paddedItems.length > 10;
+                  if (!m) {
+                    return <td key={`basic-${bIdx}-${idx}`} className={isLast ? "border-r-0" : ""} />;
+                  }
+                  const hasSplitTol = Boolean(m.tolUpper || m.tolLower);
+                  return (
+                    <td
+                      key={`basic-${bIdx}-${idx}`}
+                      className={`text-center leading-[1.04] ${
+                        compact ? "px-0.5 py-0.5 text-[5.3px]" : "p-0.5 text-[6.4px]"
+                      } ${isLast ? "border-r-0" : ""}`}
+                    >
+                      {hasSplitTol ? (
+                        <div className="flex items-center justify-center gap-0.5">
+                          <span className={`font-mono font-semibold ${compact ? "text-[5.5px]" : "text-[6.8px]"}`}>
+                            {m.basic}
+                          </span>
+                          <div className="flex flex-col border-l border-dotted border-black pl-0.5 text-[4.9px] leading-none">
+                            <span>{m.tolUpper || ""}</span>
+                            <span className="border-t border-dotted border-black pt-0.5">
+                              {m.tolLower || ""}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="block break-words">{m.basic}</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+
+              <tr>
+                <td colSpan={4} className="ir-thick-right border-l-0 text-center font-bold">
+                  Tolerance Max
+                </td>
+                {paddedItems.map((m, idx) => {
+                  const compact = isCompressedColumn(m) || paddedItems.length > 10;
+                  return (
+                    <td
+                      key={`max-${bIdx}-${idx}`}
+                      className={`text-center font-mono ${
+                        compact ? "px-0.5 text-[5.6px]" : "text-[6.6px]"
+                      } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
+                    >
+                      {m?.toleranceMax ?? ""}
+                    </td>
+                  );
+                })}
+              </tr>
+
+              <tr>
+                <td colSpan={4} className="ir-thick-right border-l-0 text-center font-bold">
+                  Tolerance Min
+                </td>
+                {paddedItems.map((m, idx) => {
+                  const compact = isCompressedColumn(m) || paddedItems.length > 10;
+                  return (
+                    <td
+                      key={`min-${bIdx}-${idx}`}
+                      className={`text-center font-mono ${
+                        compact ? "px-0.5 text-[5.6px]" : "text-[6.6px]"
+                      } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
+                    >
+                      {m?.toleranceMin ?? ""}
+                    </td>
+                  );
+                })}
+              </tr>
+
+              <tr>
+                <td colSpan={4} className="ir-thick-right border-l-0 text-center font-bold">
+                  Instrument Use
+                </td>
+                {paddedItems.map((m, idx) => {
+                  const compact = isCompressedColumn(m) || paddedItems.length > 10;
+                  return (
+                    <td
+                      key={`ins-${bIdx}-${idx}`}
+                      className={`text-center font-semibold ${
+                        compact ? "px-0.5 text-[5.6px]" : "text-[6.6px]"
+                      } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
+                    >
+                      {m?.instrumentUse ?? ""}
+                    </td>
+                  );
+                })}
+              </tr>
+
+              <tr>
+                <td colSpan={4} className="ir-thick-bottom ir-thick-right border-l-0 text-center font-bold">
+                  Equipment No.
+                </td>
+                {paddedItems.map((m, idx) => {
+                  const compact = isCompressedColumn(m) || paddedItems.length > 10;
+                  return (
+                    <td
+                      key={`eq-${bIdx}-${idx}`}
+                      className={`ir-thick-bottom text-center font-mono ${
+                        compact ? "px-0.5 text-[5.2px]" : "text-[6.2px]"
+                      } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
+                    >
+                      {m?.equipmentNo ?? ""}
+                    </td>
+                  );
+                })}
+              </tr>
+
+              {cavityLabels.map((cavLabel, cIdx) => {
+                const cav = cIdx + 1;
+                return (["n1", "n2"] as const).map((sampleKey, sIdx) => (
+                  <tr key={`cav-${bIdx}-${cav}-${sampleKey}`}>
+                    {cav === 1 && sIdx === 0 && (
+                      <td
+                        rowSpan={cavityLabels.length * 2}
+                        className="border-l-0 p-0 text-center font-bold"
+                      >
+                        <div
+                          className="mx-auto whitespace-nowrap text-[6.2px] font-bold tracking-wider"
+                          style={{
+                            writingMode: "vertical-rl",
+                            transform: "rotate(180deg)",
+                          }}
+                        >
+                          {block.blockName !== "MEASURE RESULT" && block.blockName.includes("ANNEAL")
+                            ? block.blockName.split("—")[0].trim()
+                            : "Measure Result"}
+                        </div>
+                      </td>
+                    )}
+                    {sIdx === 0 && (
+                      <td rowSpan={2} className="text-center text-[6.2px] font-bold">
+                        {cavLabel}
+                      </td>
+                    )}
+                    <td className="text-center text-[5.8px]">n</td>
+                    <td className="ir-thick-right text-center text-[5.8px] font-semibold">
+                      {sIdx + 1}
+                    </td>
+
+                    {paddedItems.map((m, iIdx) => {
+                      const isLast = iIdx === paddedItems.length - 1;
+                      const compact = isCompressedColumn(m) || paddedItems.length > 10;
+                      if (!m) {
+                        return (
+                          <td
+                            key={`empty-${bIdx}-${cav}-${sampleKey}-${iIdx}`}
+                            className={isLast ? "border-r-0" : ""}
+                          />
+                        );
+                      }
+                      const itemKey = m.id ?? m.itemLabel;
+                      const raw = record.measurementValues[itemKey]?.[String(cav)]?.[sampleKey] ?? "";
+                      const code = judgeSingleReading(raw, m);
+                      return (
+                        <td
+                          key={`val-${bIdx}-${cav}-${sampleKey}-${iIdx}`}
+                          className={`text-center font-mono ${
+                            compact ? "px-0.5 text-[5.6px]" : "text-[6.6px]"
+                          } ${isLast ? "border-r-0" : ""} ${
+                            code === "X"
+                              ? "bg-red-100 font-black text-red-700"
+                              : code === "D"
+                                ? "bg-amber-100 font-bold text-amber-900"
+                                : ""
+                          }`}
+                        >
+                          {raw ? (
+                            <span className="inline-flex items-center justify-center gap-0.5">
+                              <span>{raw}</span>
+                              {code && (
+                                <span
+                                  className={`text-[5.2px] font-extrabold ${
+                                    code === "X"
+                                      ? "text-red-700"
+                                      : code === "D"
+                                        ? "text-amber-800"
+                                        : "text-emerald-800"
+                                  }`}
+                                >
+                                  {code}
+                                </span>
+                              )}
+                            </span>
+                          ) : (
+                            ""
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ));
+              })}
+
+              <tr className="bg-slate-50 font-bold">
+                <td colSpan={4} className="ir-thick-bottom ir-thick-right border-l-0 text-center tracking-widest">
+                  D e c i s i o n
+                </td>
+                {paddedItems.map((m, idx) => {
+                  const isLast = idx === paddedItems.length - 1;
+                  const compact = isCompressedColumn(m) || paddedItems.length > 10;
+                  const dec = m
+                    ? judgeMeasurementItem(m, record.measurementValues, activeCavityCount)
+                    : "";
+                  return (
+                    <td
+                      key={`dec-${bIdx}-${idx}`}
+                      className={`ir-thick-bottom text-center font-extrabold ${
+                        compact ? "px-0.5 text-[5.8px]" : "text-[6.8px]"
+                      } ${isLast ? "border-r-0" : ""} ${
+                        dec === "NG"
+                          ? "bg-red-100 text-red-700"
+                          : dec === "OK"
+                            ? "text-emerald-800"
+                            : ""
+                      }`}
+                    >
+                      {dec}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tbody>
+          </table>
+        );
+      })}
 
       {/* ==================== 6. FOOTER DOKUMEN (R62-R67) ==================== */}
       <div className="flex w-full items-stretch text-[7.2px]">

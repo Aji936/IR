@@ -80,6 +80,14 @@ export async function POST(req: NextRequest) {
         modelCustomer: String(body.modelCustomer ?? "").trim(),
         moldNo: String(body.moldNo ?? "").trim(),
         cavityCount,
+        cavityLabels: body.cavityLabels
+          ? typeof body.cavityLabels === "string"
+            ? body.cavityLabels
+            : JSON.stringify(body.cavityLabels)
+          : null,
+        hasPartWeight: Boolean(body.hasPartWeight),
+        hasBaseAcs: Boolean(body.hasBaseAcs),
+        defaultRemark: body.defaultRemark ? String(body.defaultRemark) : null,
         logoUrl: body.logoUrl || "/images/templates/company-logo-kepi.png",
         drawingUrl: body.drawingUrl || null,
         specDrawingUrl: body.specDrawingUrl || null,
@@ -120,6 +128,8 @@ export async function POST(req: NextRequest) {
         measurementItems: {
           create: measurementItems.map((m, idx) => ({
             sortOrder: idx + 1,
+            blockOrder: Number(m.blockOrder) || 1,
+            blockName: String(m.blockName || "MEASURE RESULT"),
             itemLabel: String(m.itemLabel || idx + 1),
             itemName: m.itemName ? String(m.itemName) : null,
             symbol: m.symbol ? String(m.symbol) : null,

@@ -3,7 +3,13 @@ import ExcelJS from "exceljs";
 import fs from "fs";
 import path from "path";
 import { prisma } from "@/lib/prisma";
-import { judgeMeasurementItem, judgeSingleReading, safeJsonParse } from "@/lib/autoJudge";
+import {
+  getCavityLabels,
+  groupMeasurementBlocks,
+  judgeMeasurementItem,
+  judgeSingleReading,
+  safeJsonParse,
+} from "@/lib/autoJudge";
 import { ChecklistResultsMap, MeasurementValuesMap } from "@/lib/types";
 
 const DOTTED: ExcelJS.Border = { style: "dotted", color: { argb: "FF000000" } };
@@ -159,6 +165,9 @@ export async function GET(
     const measurementValues = safeJsonParse<MeasurementValuesMap>(record.measurementValues, {});
 
     const activeCavityCount = record.cavityCount ?? part.cavityCount;
+    const cavityLabels = getCavityLabels(part.cavityLabels, activeCavityCount);
+    const measurementBlocks = groupMeasurementBlocks(part.measurementItems);
+    const maxItemsInAnyBlock = Math.max(10, ...measurementBlocks.map((b) => b.items.length));
     const activeModelCustomer = record.modelCustomer || part.modelCustomer;
     const activeMoldNo = record.moldNo || part.moldNo;
     const activeGradeMaterial = record.gradeMaterial || part.gradeMaterial;
@@ -176,9 +185,9 @@ export async function GET(
         orientation: "landscape",
         fitToPage: true,
         fitToWidth: 1,
-        fitToHeight: 1,
+        fitToHeight: measurementBlocks.length > 1 ? 0 : 1,
         horizontalCentered: true,
-        verticalCentered: true,
+        verticalCentered: measurementBlocks.length === 1,
         margins: {
           left: 0.16,
           right: 0.16,
@@ -190,22 +199,23 @@ export async function GET(
       },
     });
 
-    // Dynamic grid: 3 left label cols + measurement slots (min 10 so right stacked tables fit comfortably)
-    const measCount = Math.max(10, part.measurementItems.length);
-    const totalCols = 3 + measCount;
-    const rightTableStart = totalCols - 5; // 6 cols on right (~32% width matching Web/PDF!)
+    // Dynamic grid: 3 left label cols + widest block's measurement slots
+    const totalCols = 3 + maxItemsInAnyBlock;
+    const rightTableStart = totalCols - 5;
 
-    // Column widths (compress 4(a), 4(b), 4(c), 5(Go), 5(Stop) for crisp 1-frame fit)
     ws.getColumn(1).width = 4.5;
-    ws.getColumn(2).width = 7.5;
-    ws.getColumn(3).width = 6.5;
+    ws.getColumn(2).width = 8.2;
+    ws.getColumn(3).width = 6.0;
+    const firstBlockItems = measurementBlocks[0]?.items ?? [];
     for (let c = 4; c <= totalCols; c++) {
-      const mItem = part.measurementItems[c - 4];
+      const mItem = firstBlockItems[c - 4];
       const norm = (mItem?.itemLabel ?? "").replace(/\s+/g, "").toLowerCase();
       if (norm.startsWith("5(") || norm.includes("go") || norm.includes("stop")) {
         ws.getColumn(c).width = 7.6;
       } else if (norm.startsWith("4(")) {
         ws.getColumn(c).width = 8.8;
+      } else if (maxItemsInAnyBlock >= 13) {
+        ws.getColumn(c).width = 8.4;
       } else if (!mItem) {
         ws.getColumn(c).width = 7.2;
       } else {
@@ -448,6 +458,29 @@ export async function GET(
       curRightRow++;
     }
 
+    if (part.hasBaseAcs) {
+      const st = record.baseAcsResult ?? "";
+      ws.getCell(curRightRow, rColNo).value = String(part.appearanceItems.length + 1);
+      ws.getCell(curRightRow, rColNo).alignment = { horizontal: "center", vertical: "middle" };
+      ws.mergeCells(curRightRow, rColItemStart, curRightRow, rColItemEnd);
+      ws.getCell(curRightRow, rColItemStart).value = "Appearence (Other)";
+      ws.getCell(curRightRow, rColItemStart).alignment = { horizontal: "left", vertical: "middle" };
+      if (rColOk - 1 > rColSpec) ws.mergeCells(curRightRow, rColSpec, curRightRow, rColOk - 1);
+      ws.getCell(curRightRow, rColSpec).value = "Base ACS";
+      ws.getCell(curRightRow, rColSpec).alignment = { horizontal: "center", vertical: "middle" };
+      ws.getCell(curRightRow, rColOk).value = st === "OK" ? "◯ OK" : "OK";
+      ws.getCell(curRightRow, rColOk).alignment = { horizontal: "center", vertical: "middle" };
+      ws.getCell(curRightRow, rColNg).value = st === "NG" ? "◯ NG" : "NG";
+      ws.getCell(curRightRow, rColNg).alignment = { horizontal: "center", vertical: "middle" };
+      for (let c = rColNo; c <= totalCols; c++) {
+        ws.getCell(curRightRow, c).font = { name: "Arial", size: 7, bold: c === rColItemStart };
+      }
+      if (st === "OK") ws.getCell(curRightRow, rColOk).fill = OK_FILL;
+      if (st === "NG") ws.getCell(curRightRow, rColNg).fill = NG_FILL;
+      ws.getRow(curRightRow).height = 12.5;
+      curRightRow++;
+    }
+
     // 3B. MATERIAL IDENTIFICATION
     const matStartRow = curRightRow;
     ws.mergeCells(curRightRow, rColNo, curRightRow, totalCols);
@@ -523,6 +556,21 @@ export async function GET(
     ws.getCell(curRightRow, rColOk).alignment = { horizontal: "center", vertical: "middle" };
     ws.getRow(curRightRow).height = 13.5;
     curRightRow++;
+
+    if (part.hasPartWeight) {
+      ws.mergeCells(curRightRow, rColNo, curRightRow, rColItemStart);
+      ws.getCell(curRightRow, rColNo).value = "Part Weight";
+      ws.getCell(curRightRow, rColNo).font = { name: "Arial", size: 7, bold: true };
+      ws.getCell(curRightRow, rColNo).fill = SUBHEADER_FILL;
+      ws.mergeCells(curRightRow, rColItemEnd, curRightRow, rColSpec);
+      ws.getCell(curRightRow, rColItemEnd).value = `1 cav: ${record.partWeight1Cav || "-"}`;
+      ws.getCell(curRightRow, rColItemEnd).font = { name: "Arial", size: 7 };
+      ws.mergeCells(curRightRow, rColOk, curRightRow, totalCols);
+      ws.getCell(curRightRow, rColOk).value = `All/${activeCavityCount}: ${record.partWeightAllCav || "-"}`;
+      ws.getCell(curRightRow, rColOk).font = { name: "Arial", size: 7 };
+      ws.getRow(curRightRow).height = 13;
+      curRightRow++;
+    }
 
     // 3C. REVISION
     const revStartRow = curRightRow;
@@ -744,152 +792,172 @@ export async function GET(
       }
     }
 
-    // ==================== 5. TABEL PENGUKURAN BAWAH (1 FULL FRAME) ====================
-    const measStartRow = midEndRow + 1;
-    const specHeaders: {
-      label: string;
-      height: number;
-      getter: (m: (typeof part.measurementItems)[number]) => string;
-      fill?: ExcelJS.Fill;
-    }[] = [
-      {
-        label: "Item",
-        height: 14,
-        getter: (m) =>
-          `${m.symbol === "STAR" ? "★ " : m.symbol === "WHEEL" ? "☸ " : ""}${m.itemLabel.replace(/\s+/g, "")}`,
-        fill: HEADER_FILL,
-      },
-      {
-        label: "Basic",
-        height: 22,
-        getter: (m) =>
-          m.tolUpper || m.tolLower ? `${m.basic}\n(${m.tolUpper ?? ""}/${m.tolLower ?? ""})` : m.basic,
-      },
-      { label: "Tolerance Max", height: 13.5, getter: (m) => m.toleranceMax },
-      { label: "Tolerance Min", height: 13.5, getter: (m) => m.toleranceMin },
-      { label: "Instrument Use", height: 13.5, getter: (m) => m.instrumentUse },
-      { label: "Equipment No.", height: 13.5, getter: (m) => m.equipmentNo },
-    ];
+    // ==================== 5. TABEL PENGUKURAN BAWAH (MULTI-BLOCK + CUSTOM CAVITIES) ====================
+    let curBlockRow = midEndRow + 1;
 
-    specHeaders.forEach((sh, idx) => {
-      const r = measStartRow + idx;
-      ws.getRow(r).height = sh.height;
-      ws.mergeCells(r, 1, r, 3);
-      ws.getCell(r, 1).value = sh.label;
-      ws.getCell(r, 1).font = { name: "Arial", size: 7.5, bold: true };
-      ws.getCell(r, 1).fill = sh.fill ?? SUBHEADER_FILL;
-      ws.getCell(r, 1).alignment = { horizontal: "center", vertical: "middle" };
-
-      for (let i = 0; i < totalCols - 3; i++) {
-        const col = 4 + i;
-        const mItem = part.measurementItems[i];
-        const cell = ws.getCell(r, col);
-        cell.value = mItem ? sh.getter(mItem) : "";
-        const norm = (mItem?.itemLabel ?? "").replace(/\s+/g, "").toLowerCase();
-        const isCompact = norm.startsWith("4(") || norm.startsWith("5(");
-        cell.font = {
-          name: "Arial",
-          size: idx === 1 ? (isCompact ? 6.2 : 6.8) : isCompact ? 6.8 : 7.5,
-          bold: idx === 0,
-        };
-        if (sh.fill) cell.fill = sh.fill;
-        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    for (const block of measurementBlocks) {
+      if (measurementBlocks.length > 1) {
+        ws.getRow(curBlockRow).height = 14;
+        ws.mergeCells(curBlockRow, 1, curBlockRow, totalCols);
+        ws.getCell(curBlockRow, 1).value = `${block.blockName} (${block.items.length} Check Points)`;
+        ws.getCell(curBlockRow, 1).font = { name: "Arial", size: 7.5, bold: true };
+        ws.getCell(curBlockRow, 1).fill = HEADER_FILL;
+        ws.getCell(curBlockRow, 1).alignment = { horizontal: "left", vertical: "middle" };
+        applyBoxBorder(ws, curBlockRow, 1, curBlockRow, totalCols);
+        curBlockRow++;
       }
-    });
 
-    // Measure Result rows per Cavity (n=1, n=2)
-    const cavStartRow = measStartRow + specHeaders.length;
-    const cavTotalRows = activeCavityCount * 2;
-    const cavEndRow = cavStartRow + cavTotalRows - 1;
+      const measStartRow = curBlockRow;
+      const specHeaders: {
+        label: string;
+        height: number;
+        getter: (m: (typeof block.items)[number]) => string;
+        fill?: ExcelJS.Fill;
+      }[] = [
+        {
+          label: "Item",
+          height: 14,
+          getter: (m) =>
+            `${m.symbol === "STAR" ? "★ " : m.symbol === "WHEEL" ? "☸ " : ""}${m.itemLabel.replace(/\s+/g, " ").trim()}`,
+          fill: HEADER_FILL,
+        },
+        {
+          label: "Basic",
+          height: 22,
+          getter: (m) =>
+            m.tolUpper || m.tolLower ? `${m.basic}\n(${m.tolUpper ?? ""}/${m.tolLower ?? ""})` : m.basic,
+        },
+        { label: "Tolerance Max", height: 13.5, getter: (m) => m.toleranceMax },
+        { label: "Tolerance Min", height: 13.5, getter: (m) => m.toleranceMin },
+        { label: "Instrument Use", height: 13.5, getter: (m) => m.instrumentUse },
+        { label: "Equipment No.", height: 13.5, getter: (m) => m.equipmentNo },
+      ];
 
-    ws.mergeCells(cavStartRow, 1, cavEndRow, 1);
-    const mrLabel = ws.getCell(cavStartRow, 1);
-    mrLabel.value = "Measure Result";
-    mrLabel.font = { name: "Arial", size: 7.5, bold: true };
-    mrLabel.fill = SUBHEADER_FILL;
-    mrLabel.alignment = { horizontal: "center", vertical: "middle", textRotation: 90, wrapText: true };
+      specHeaders.forEach((sh, idx) => {
+        const r = measStartRow + idx;
+        ws.getRow(r).height = sh.height;
+        ws.mergeCells(r, 1, r, 3);
+        ws.getCell(r, 1).value = sh.label;
+        ws.getCell(r, 1).font = { name: "Arial", size: 7.5, bold: true };
+        ws.getCell(r, 1).fill = sh.fill ?? SUBHEADER_FILL;
+        ws.getCell(r, 1).alignment = { horizontal: "center", vertical: "middle" };
 
-    for (let c = 1; c <= activeCavityCount; c++) {
-      const r1 = cavStartRow + (c - 1) * 2;
-      const r2 = r1 + 1;
-      ws.getRow(r1).height = 13.5;
-      ws.getRow(r2).height = 13.5;
+        for (let i = 0; i < totalCols - 3; i++) {
+          const col = 4 + i;
+          const mItem = block.items[i];
+          const cell = ws.getCell(r, col);
+          cell.value = mItem ? sh.getter(mItem) : "";
+          const norm = (mItem?.itemLabel ?? "").replace(/\s+/g, "").toLowerCase();
+          const isCompact = norm.startsWith("4(") || norm.startsWith("5(") || block.items.length > 10;
+          cell.font = {
+            name: "Arial",
+            size: idx === 1 ? (isCompact ? 6.0 : 6.8) : isCompact ? 6.6 : 7.5,
+            bold: idx === 0,
+          };
+          if (sh.fill) cell.fill = sh.fill;
+          cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        }
+      });
 
-      ws.mergeCells(r1, 2, r2, 2);
-      const cavCell = ws.getCell(r1, 2);
-      cavCell.value = `Cav. ${c}`;
-      cavCell.font = { name: "Arial", size: 7.5, bold: true };
-      cavCell.fill = SUBHEADER_FILL;
-      cavCell.alignment = { horizontal: "center", vertical: "middle" };
+      const cavStartRow = measStartRow + specHeaders.length;
+      const cavTotalRows = cavityLabels.length * 2;
+      const cavEndRow = cavStartRow + cavTotalRows - 1;
 
-      ws.getCell(r1, 3).value = "n=1";
-      ws.getCell(r2, 3).value = "n=2";
-      ws.getCell(r1, 3).font = { name: "Arial", size: 7 };
-      ws.getCell(r2, 3).font = { name: "Arial", size: 7 };
-      ws.getCell(r1, 3).alignment = { horizontal: "center", vertical: "middle" };
-      ws.getCell(r2, 3).alignment = { horizontal: "center", vertical: "middle" };
+      ws.mergeCells(cavStartRow, 1, cavEndRow, 1);
+      const mrLabel = ws.getCell(cavStartRow, 1);
+      mrLabel.value =
+        block.blockName !== "MEASURE RESULT" && block.blockName.includes("ANNEAL")
+          ? block.blockName.split("—")[0].trim()
+          : "Measure Result";
+      mrLabel.font = { name: "Arial", size: 7.2, bold: true };
+      mrLabel.fill = SUBHEADER_FILL;
+      mrLabel.alignment = { horizontal: "center", vertical: "middle", textRotation: 90, wrapText: true };
 
-      for (let i = 0; i < totalCols - 3; i++) {
-        const col = 4 + i;
-        const mItem = part.measurementItems[i];
-        if (!mItem) continue;
-        const reading = measurementValues[mItem.id]?.[String(c)] ?? { n1: "", n2: "" };
-        const samples: [number, string][] = [
-          [r1, reading.n1 ?? ""],
-          [r2, reading.n2 ?? ""],
-        ];
+      cavityLabels.forEach((cavLabel, cIdx) => {
+        const c = cIdx + 1;
+        const r1 = cavStartRow + cIdx * 2;
+        const r2 = r1 + 1;
+        ws.getRow(r1).height = 13.5;
+        ws.getRow(r2).height = 13.5;
 
-        for (const [rowIdx, raw] of samples) {
-          const code = judgeSingleReading(raw, mItem);
-          const cell = ws.getCell(rowIdx, col);
-          cell.value = raw ? `${raw}${code ? ` ${code}` : ""}` : "";
-          cell.alignment = { horizontal: "center", vertical: "middle" };
-          cell.font = { name: "Arial", size: 7 };
-          if (code === "X") {
-            cell.font = { name: "Arial", size: 7, bold: true, color: { argb: "FFB91C1C" } };
-            cell.fill = NG_FILL;
-          } else if (code === "D") {
-            cell.font = { name: "Arial", size: 7, bold: true, color: { argb: "FFB45309" } };
-            cell.fill = LIMIT_FILL;
+        ws.mergeCells(r1, 2, r2, 2);
+        const cavCell = ws.getCell(r1, 2);
+        cavCell.value = cavLabel;
+        cavCell.font = { name: "Arial", size: 7.2, bold: true };
+        cavCell.fill = SUBHEADER_FILL;
+        cavCell.alignment = { horizontal: "center", vertical: "middle" };
+
+        ws.getCell(r1, 3).value = "n=1";
+        ws.getCell(r2, 3).value = "n=2";
+        ws.getCell(r1, 3).font = { name: "Arial", size: 7 };
+        ws.getCell(r2, 3).font = { name: "Arial", size: 7 };
+        ws.getCell(r1, 3).alignment = { horizontal: "center", vertical: "middle" };
+        ws.getCell(r2, 3).alignment = { horizontal: "center", vertical: "middle" };
+
+        for (let i = 0; i < totalCols - 3; i++) {
+          const col = 4 + i;
+          const mItem = block.items[i];
+          if (!mItem) continue;
+          const reading = measurementValues[mItem.id]?.[String(c)] ?? { n1: "", n2: "" };
+          const samples: [number, string][] = [
+            [r1, reading.n1 ?? ""],
+            [r2, reading.n2 ?? ""],
+          ];
+
+          for (const [rowIdx, raw] of samples) {
+            const code = judgeSingleReading(raw, mItem);
+            const cell = ws.getCell(rowIdx, col);
+            cell.value = raw ? `${raw}${code ? ` ${code}` : ""}` : "";
+            cell.alignment = { horizontal: "center", vertical: "middle" };
+            cell.font = { name: "Arial", size: 7 };
+            if (code === "X") {
+              cell.font = { name: "Arial", size: 7, bold: true, color: { argb: "FFB91C1C" } };
+              cell.fill = NG_FILL;
+            } else if (code === "D") {
+              cell.font = { name: "Arial", size: 7, bold: true, color: { argb: "FFB45309" } };
+              cell.fill = LIMIT_FILL;
+            }
           }
         }
+      });
+
+      const decRow = cavEndRow + 1;
+      ws.getRow(decRow).height = 15;
+      ws.mergeCells(decRow, 1, decRow, 3);
+      ws.getCell(decRow, 1).value = "D e c i s i o n";
+      ws.getCell(decRow, 1).font = { name: "Arial", size: 7.5, bold: true };
+      ws.getCell(decRow, 1).fill = HEADER_FILL;
+      ws.getCell(decRow, 1).alignment = { horizontal: "center", vertical: "middle" };
+
+      for (let i = 0; i < totalCols - 3; i++) {
+        const col = 4 + i;
+        const mItem = block.items[i];
+        const cell = ws.getCell(decRow, col);
+        const dec = mItem ? judgeMeasurementItem(mItem, measurementValues, activeCavityCount) : "";
+        cell.value = dec || "";
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+        cell.font = {
+          name: "Arial",
+          size: 7.5,
+          bold: true,
+          color: { argb: dec === "NG" ? "FFB91C1C" : dec === "OK" ? "FF15803D" : "FF64748B" },
+        };
+        if (dec === "NG") cell.fill = NG_FILL;
+        if (dec === "OK") cell.fill = OK_FILL;
       }
+
+      applyBoxBorder(ws, measStartRow, 1, decRow, totalCols);
+      for (let c = 1; c <= totalCols; c++) {
+        ws.getCell(measStartRow + 5, c).border = { ...ws.getCell(measStartRow + 5, c).border, bottom: THIN };
+      }
+      for (let r = measStartRow; r <= decRow; r++) {
+        ws.getCell(r, 3).border = { ...ws.getCell(r, 3).border, right: THIN };
+      }
+
+      curBlockRow = decRow + 1;
     }
 
-    // Decision Row
-    const decRow = cavEndRow + 1;
-    ws.getRow(decRow).height = 15;
-    ws.mergeCells(decRow, 1, decRow, 3);
-    ws.getCell(decRow, 1).value = "D e c i s i o n";
-    ws.getCell(decRow, 1).font = { name: "Arial", size: 7.5, bold: true };
-    ws.getCell(decRow, 1).fill = HEADER_FILL;
-    ws.getCell(decRow, 1).alignment = { horizontal: "center", vertical: "middle" };
-
-    for (let i = 0; i < totalCols - 3; i++) {
-      const col = 4 + i;
-      const mItem = part.measurementItems[i];
-      const cell = ws.getCell(decRow, col);
-      const dec = mItem ? judgeMeasurementItem(mItem, measurementValues, activeCavityCount) : "";
-      cell.value = dec || "";
-      cell.alignment = { horizontal: "center", vertical: "middle" };
-      cell.font = {
-        name: "Arial",
-        size: 7.5,
-        bold: true,
-        color: { argb: dec === "NG" ? "FFB91C1C" : dec === "OK" ? "FF15803D" : "FF64748B" },
-      };
-      if (dec === "NG") cell.fill = NG_FILL;
-      if (dec === "OK") cell.fill = OK_FILL;
-    }
-
-    applyBoxBorder(ws, measStartRow, 1, decRow, totalCols);
-    // Solid separator under Equipment No. & right of label cols
-    for (let c = 1; c <= totalCols; c++) {
-      ws.getCell(measStartRow + 5, c).border = { ...ws.getCell(measStartRow + 5, c).border, bottom: THIN };
-    }
-    for (let r = measStartRow; r <= decRow; r++) {
-      ws.getCell(r, 3).border = { ...ws.getCell(r, 3).border, right: THIN };
-    }
+    const decRow = curBlockRow - 1;
 
     // ==================== 6. FOOTER DOKUMEN ====================
     const footStart = decRow + 1;

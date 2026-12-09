@@ -152,6 +152,18 @@ body {
     break-inside: avoid !important;
   }
 
+  .ir-sheet.ir-sheet-multipage {
+    max-height: none !important;
+    overflow: visible !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+
+  .ir-meas-block {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
   .ir-sheet th,
   .ir-sheet td {
     padding: 0.8px 2px !important;

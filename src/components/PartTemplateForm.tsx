@@ -97,6 +97,21 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
   const [modelCustomer, setModelCustomer] = useState(initialData?.modelCustomer ?? "");
   const [moldNo, setMoldNo] = useState(initialData?.moldNo ?? "");
   const [cavityCount, setCavityCount] = useState<number>(initialData?.cavityCount ?? 4);
+  const [cavityLabelsText, setCavityLabelsText] = useState<string>(() => {
+    const raw = initialData?.cavityLabels;
+    if (Array.isArray(raw)) return raw.join(", ");
+    if (typeof raw === "string" && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.join(", ");
+      } catch {
+        return raw;
+      }
+    }
+    return "";
+  });
+  const [hasPartWeight, setHasPartWeight] = useState<boolean>(Boolean(initialData?.hasPartWeight));
+  const [hasBaseAcs, setHasBaseAcs] = useState<boolean>(Boolean(initialData?.hasBaseAcs));
   const [logoUrl, setLogoUrl] = useState<string | null>(
     initialData?.logoUrl ?? "/images/templates/company-logo-kepi.png"
   );
@@ -186,6 +201,14 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
         modelCustomer,
         moldNo,
         cavityCount,
+        cavityLabels: cavityLabelsText.trim()
+          ? cavityLabelsText
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : null,
+        hasPartWeight,
+        hasBaseAcs,
         logoUrl,
         drawingUrl,
         specDrawingUrl,
@@ -414,6 +437,68 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
               />
             </div>
           </div>
+          <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Custom Nama Cavity (pisahkan koma â€” opsional)
+              </label>
+              <input
+                value={cavityLabelsText}
+                onChange={(e) => setCavityLabelsText(e.target.value)}
+                placeholder="Contoh: Cav K13, Cav K14, Cav K15, Cav K16 (kosongkan untuk Cav. 1..N)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono"
+              />
+            </div>
+            <div className="flex flex-col justify-center gap-2 text-xs font-semibold text-slate-700">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasPartWeight}
+                  onChange={(e) => setHasPartWeight(e.target.checked)}
+                />
+                Aktifkan Part Weight (1 cav &amp; All Cav)
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasBaseAcs}
+                  onChange={(e) => setHasBaseAcs(e.target.checked)}
+                />
+                Aktifkan Appearence (Other) Base ACS
+              </label>
+            </div>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Custom Nama Cavity (pisahkan koma — opsional)
+              </label>
+              <input
+                value={cavityLabelsText}
+                onChange={(e) => setCavityLabelsText(e.target.value)}
+                placeholder="Contoh: Cav K13, Cav K14, Cav K15, Cav K16 (kosongkan untuk Cav. 1..N)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono"
+              />
+            </div>
+            <div className="flex flex-col justify-center gap-2 text-xs font-semibold text-slate-700">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasPartWeight}
+                  onChange={(e) => setHasPartWeight(e.target.checked)}
+                />
+                Aktifkan Part Weight (1 cav &amp; All Cav)
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasBaseAcs}
+                  onChange={(e) => setHasBaseAcs(e.target.checked)}
+                />
+                Aktifkan Appearence (Other) Base ACS
+              </label>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -518,6 +603,37 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
               </label>
             )}
           </div>
+          <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Custom Nama Cavity (pisahkan koma — opsional)
+              </label>
+              <input
+                value={cavityLabelsText}
+                onChange={(e) => setCavityLabelsText(e.target.value)}
+                placeholder="Contoh: Cav K13, Cav K14, Cav K15, Cav K16 (kosongkan untuk Cav. 1..N)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono"
+              />
+            </div>
+            <div className="flex flex-col justify-center gap-2 text-xs font-semibold text-slate-700">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasPartWeight}
+                  onChange={(e) => setHasPartWeight(e.target.checked)}
+                />
+                Aktifkan Part Weight (1 cav &amp; All Cav)
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasBaseAcs}
+                  onChange={(e) => setHasBaseAcs(e.target.checked)}
+                />
+                Aktifkan Appearence (Other) Base ACS
+              </label>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -599,9 +715,9 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
                       }}
                       className="rounded border border-slate-300 bg-white px-1.5 py-1.5 text-xs"
                     >
-                      <option value="">—</option>
-                      <option value="STAR">★</option>
-                      <option value="WHEEL">☸</option>
+                      <option value="">â€”</option>
+                      <option value="STAR">â˜…</option>
+                      <option value="WHEEL">â˜¸</option>
                     </select>
                   </td>
                   <td className="p-1.5">
@@ -745,6 +861,37 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
               <option key={ins} value={ins} />
             ))}
           </datalist>
+          <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Custom Nama Cavity (pisahkan koma — opsional)
+              </label>
+              <input
+                value={cavityLabelsText}
+                onChange={(e) => setCavityLabelsText(e.target.value)}
+                placeholder="Contoh: Cav K13, Cav K14, Cav K15, Cav K16 (kosongkan untuk Cav. 1..N)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono"
+              />
+            </div>
+            <div className="flex flex-col justify-center gap-2 text-xs font-semibold text-slate-700">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasPartWeight}
+                  onChange={(e) => setHasPartWeight(e.target.checked)}
+                />
+                Aktifkan Part Weight (1 cav &amp; All Cav)
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasBaseAcs}
+                  onChange={(e) => setHasBaseAcs(e.target.checked)}
+                />
+                Aktifkan Appearence (Other) Base ACS
+              </label>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -966,6 +1113,37 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
               </button>
             </div>
           ))}
+          <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Custom Nama Cavity (pisahkan koma — opsional)
+              </label>
+              <input
+                value={cavityLabelsText}
+                onChange={(e) => setCavityLabelsText(e.target.value)}
+                placeholder="Contoh: Cav K13, Cav K14, Cav K15, Cav K16 (kosongkan untuk Cav. 1..N)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono"
+              />
+            </div>
+            <div className="flex flex-col justify-center gap-2 text-xs font-semibold text-slate-700">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasPartWeight}
+                  onChange={(e) => setHasPartWeight(e.target.checked)}
+                />
+                Aktifkan Part Weight (1 cav &amp; All Cav)
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasBaseAcs}
+                  onChange={(e) => setHasBaseAcs(e.target.checked)}
+                />
+                Aktifkan Appearence (Other) Base ACS
+              </label>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1002,6 +1180,37 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
             onSignChange={setEngApprovedSign}
             compact
           />
+          <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Custom Nama Cavity (pisahkan koma — opsional)
+              </label>
+              <input
+                value={cavityLabelsText}
+                onChange={(e) => setCavityLabelsText(e.target.value)}
+                placeholder="Contoh: Cav K13, Cav K14, Cav K15, Cav K16 (kosongkan untuk Cav. 1..N)"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono"
+              />
+            </div>
+            <div className="flex flex-col justify-center gap-2 text-xs font-semibold text-slate-700">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasPartWeight}
+                  onChange={(e) => setHasPartWeight(e.target.checked)}
+                />
+                Aktifkan Part Weight (1 cav &amp; All Cav)
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasBaseAcs}
+                  onChange={(e) => setHasBaseAcs(e.target.checked)}
+                />
+                Aktifkan Appearence (Other) Base ACS
+              </label>
+            </div>
+          </div>
         </div>
       </section>
 

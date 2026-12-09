@@ -84,6 +84,8 @@ export async function PUT(
       appearanceResults,
       materialResults,
       measurementValues,
+      baseAcsResult:
+        body.baseAcsResult !== undefined ? body.baseAcsResult : existing.baseAcsResult,
     });
 
     const updated = await prisma.inspectionRecord.update({
@@ -95,6 +97,12 @@ export async function PUT(
         gradeMaterial:
           body.gradeMaterial !== undefined ? body.gradeMaterial : existing.gradeMaterial,
         cavityCount: effectiveCavityCount,
+        partWeight1Cav:
+          body.partWeight1Cav !== undefined ? body.partWeight1Cav : existing.partWeight1Cav,
+        partWeightAllCav:
+          body.partWeightAllCav !== undefined ? body.partWeightAllCav : existing.partWeightAllCav,
+        baseAcsResult:
+          body.baseAcsResult !== undefined ? body.baseAcsResult : existing.baseAcsResult,
         productionDate: body.productionDate ?? existing.productionDate,
         inspectionDate: body.inspectionDate ?? existing.inspectionDate,
         inspectionTime: body.inspectionTime ?? existing.inspectionTime,

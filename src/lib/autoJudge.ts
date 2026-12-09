@@ -10,7 +10,7 @@ const EPS = 1e-6;
 
 /**
  * Parse a numeric tolerance/measurement string safely.
- * Strips non-numeric prefixes/units like "Ø", "mm", "Max", etc., returning NaN if non-numeric.
+ * Supports decimal numbers AND degrees-minutes angle notation (e.g. "72°24'" -> 72.4, "-0°12'" -> -0.2).
  */
 export function parseNumberLoose(raw: string | null | undefined): number {
   if (raw === null || raw === undefined) return Number.NaN;
@@ -18,14 +18,67 @@ export function parseNumberLoose(raw: string | null | undefined): number {
   if (!trimmed || trimmed === "-" || trimmed.toLowerCase() === "free") {
     return Number.NaN;
   }
+  // Degrees-minutes notation: e.g. 72°24', -0°12', 180°
+  const angleMatch = trimmed.match(/^([+-]?)(\d+(?:\.\d+)?)°(?:\s*(\d+(?:\.\d+)?)['′]?)?$/);
+  if (angleMatch) {
+    const sign = angleMatch[1] === "-" ? -1 : 1;
+    const deg = Number.parseFloat(angleMatch[2]);
+    const min = angleMatch[3] ? Number.parseFloat(angleMatch[3]) : 0;
+    return sign * (deg + min / 60);
+  }
   const normalized = trimmed.replace(",", ".");
-  // Direct strict numeric check first
   if (/^[+-]?\d+(\.\d+)?$/.test(normalized)) {
     return Number.parseFloat(normalized);
   }
-  // Extract first signed decimal if embedded (e.g. "Max 0.05" or "Ø24.50")
   const match = normalized.match(/[+-]?\d+(\.\d+)?/);
   return match ? Number.parseFloat(match[0]) : Number.NaN;
+}
+
+/**
+ * Resolve dynamic cavity label list for a PartTemplate & active cavity count.
+ */
+export function getCavityLabels(
+  rawLabels: string[] | string | null | undefined,
+  cavityCount: number
+): string[] {
+  let parsed: string[] = [];
+  if (Array.isArray(rawLabels)) {
+    parsed = rawLabels.filter(Boolean);
+  } else if (typeof rawLabels === "string" && rawLabels.trim()) {
+    try {
+      const arr = JSON.parse(rawLabels);
+      if (Array.isArray(arr)) parsed = arr.map(String).filter(Boolean);
+    } catch {
+      parsed = rawLabels
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  }
+  const out: string[] = [];
+  for (let i = 0; i < cavityCount; i++) {
+    out.push(parsed[i] || `Cav. ${i + 1}`);
+  }
+  return out;
+}
+
+/**
+ * Group measurement items cleanly by blockOrder & blockName.
+ */
+export function groupMeasurementBlocks<T extends { blockOrder?: number; blockName?: string }>(
+  items: T[]
+): { blockOrder: number; blockName: string; items: T[] }[] {
+  const map = new Map<string, { blockOrder: number; blockName: string; items: T[] }>();
+  for (const item of items) {
+    const bOrder = item.blockOrder ?? 1;
+    const bName = item.blockName || "MEASURE RESULT";
+    const key = `${bOrder}::${bName}`;
+    if (!map.has(key)) {
+      map.set(key, { blockOrder: bOrder, blockName: bName, items: [] });
+    }
+    map.get(key)!.items.push(item);
+  }
+  return [...map.values()].sort((a, b) => a.blockOrder - b.blockOrder);
 }
 
 /**
@@ -126,6 +179,7 @@ export function computeOverallResult(params: {
   appearanceResults: ChecklistResultsMap;
   materialResults: ChecklistResultsMap;
   measurementValues: MeasurementValuesMap;
+  baseAcsResult?: string | null;
 }): "OK" | "NG" | "PENDING" {
   const {
     appearanceItems,
@@ -135,9 +189,13 @@ export function computeOverallResult(params: {
     appearanceResults,
     materialResults,
     measurementValues,
+    baseAcsResult,
   } = params;
 
   let anyChecked = false;
+
+  if (baseAcsResult === "NG") return "NG";
+  if (baseAcsResult === "OK") anyChecked = true;
 
   for (const item of appearanceItems) {
     const key = item.id ?? item.itemNo;

@@ -352,6 +352,9 @@ async function main() {
       modelCustomer: WORM_GEAR_TEMPLATE.modelCustomer,
       moldNo: WORM_GEAR_TEMPLATE.moldNo,
       cavityCount: WORM_GEAR_TEMPLATE.cavityCount,
+      cavityLabels: JSON.stringify(["Cav. 1", "Cav. 2", "Cav. 3", "Cav. 4"]),
+      hasPartWeight: false,
+      hasBaseAcs: false,
       logoUrl: WORM_GEAR_TEMPLATE.logoUrl,
       drawingUrl: WORM_GEAR_TEMPLATE.drawingUrl,
       specDrawingUrl: WORM_GEAR_TEMPLATE.specDrawingUrl,
@@ -579,7 +582,149 @@ async function main() {
     },
   });
 
-  console.log("Re-seeded exact WORM GEAR (IR.INJ.009.24 Rev.02) & sample inspection record!");
+  // 4. AUTO-IMPORT ALL 8 MASTER PART TEMPLATES FROM Gear 0840, Gear 0870, AND Helical Gear 0620
+  const importedJsonPath = path.resolve(process.cwd(), "public", "templates", "imported-8-parts.json");
+  if (fs.existsSync(importedJsonPath)) {
+    const importedParts = JSON.parse(fs.readFileSync(importedJsonPath, "utf-8")) as Array<{
+      registerNo: string;
+      revisionNo: string;
+      effectiveDate: string;
+      partName: string;
+      partNo: string;
+      gradeMaterial: string;
+      color: string;
+      modelCustomer: string;
+      moldNo: string;
+      cavityCount: number;
+      cavityLabels: string[];
+      hasPartWeight: boolean;
+      hasBaseAcs: boolean;
+      defaultRemark: string | null;
+      logoUrl: string;
+      drawingUrl: string | null;
+      specDrawingUrl: string | null;
+      docNo: string;
+      docRevisionNo: string;
+      docEffectiveDate: string;
+      engPreparedName: string;
+      engCheckedName: string;
+      engApprovedName: string;
+      appearanceItems: { sortOrder: number; itemNo: string; item: string; limit: string }[];
+      materialItems: { sortOrder: number; itemNo: string; item: string; specification: string }[];
+      revisions: { sortOrder: number; revNo: string; revDate: string; description: string; by: string }[];
+      measurementItems: {
+        sortOrder: number;
+        blockOrder: number;
+        blockName: string;
+        itemLabel: string;
+        itemName: string | null;
+        symbol: string | null;
+        itemType: string;
+        basic: string;
+        tolUpper: string | null;
+        tolLower: string | null;
+        toleranceMax: string;
+        toleranceMin: string;
+        instrumentUse: string;
+        equipmentNo: string;
+      }[];
+    }>;
+
+    for (const tpl of importedParts) {
+      // Auto-seed unique Model/Customer
+      if (tpl.modelCustomer) {
+        await prisma.masterCustomer.upsert({
+          where: { name: tpl.modelCustomer },
+          update: {},
+          create: { name: tpl.modelCustomer, code: tpl.modelCustomer.replace(/[^A-Z0-9]/gi, "").slice(0, 8) || null },
+        });
+      }
+      // Auto-seed unique Mold No.
+      if (tpl.moldNo) {
+        await prisma.masterMold.upsert({
+          where: { moldNo: tpl.moldNo },
+          update: { defaultCavity: tpl.cavityCount, description: `${tpl.partName} (${tpl.partNo})` },
+          create: {
+            moldNo: tpl.moldNo,
+            defaultCavity: tpl.cavityCount,
+            description: `${tpl.partName} (${tpl.partNo})`,
+          },
+        });
+      }
+      // Auto-seed unique Grade Material
+      if (tpl.gradeMaterial) {
+        const resinType = tpl.gradeMaterial.includes("PA9T")
+          ? "PA9T (Polyamide 9T + 30% GF)"
+          : tpl.gradeMaterial.includes("POM") || tpl.gradeMaterial.includes("DELRIN")
+            ? "POM (Delrin Homopolymer)"
+            : null;
+        await prisma.masterGrade.upsert({
+          where: { gradeName: tpl.gradeMaterial },
+          update: resinType ? { resinType } : {},
+          create: { gradeName: tpl.gradeMaterial, resinType },
+        });
+      }
+      // Auto-seed unique Material Identification row
+      const matName = tpl.materialItems.find((x) => x.item === "Material Name")?.specification;
+      const matGrade = tpl.materialItems.find((x) => x.item === "Grade")?.specification;
+      const matColor = tpl.materialItems.find((x) => x.item === "Color")?.specification;
+      if (matName && matGrade) {
+        const dupMat = await prisma.masterMaterial.findFirst({
+          where: { materialName: matName, grade: matGrade, color: matColor || tpl.color },
+        });
+        if (!dupMat) {
+          await prisma.masterMaterial.create({
+            data: {
+              materialName: matName,
+              grade: matGrade,
+              color: matColor || tpl.color,
+              mixingRatio: "V : 100%",
+            },
+          });
+        }
+      }
+
+      // Replace/create this PartTemplate idempotently by registerNo without touching WORM GEAR
+      await prisma.partTemplate.deleteMany({
+        where: { registerNo: tpl.registerNo },
+      });
+
+      await prisma.partTemplate.create({
+        data: {
+          registerNo: tpl.registerNo,
+          revisionNo: tpl.revisionNo,
+          effectiveDate: tpl.effectiveDate,
+          partName: tpl.partName,
+          partNo: tpl.partNo,
+          gradeMaterial: tpl.gradeMaterial,
+          color: tpl.color,
+          modelCustomer: tpl.modelCustomer,
+          moldNo: tpl.moldNo,
+          cavityCount: tpl.cavityCount,
+          cavityLabels: JSON.stringify(tpl.cavityLabels),
+          hasPartWeight: tpl.hasPartWeight,
+          hasBaseAcs: tpl.hasBaseAcs,
+          defaultRemark: tpl.defaultRemark,
+          logoUrl: tpl.logoUrl,
+          drawingUrl: tpl.drawingUrl,
+          specDrawingUrl: tpl.specDrawingUrl,
+          docNo: tpl.docNo,
+          docRevisionNo: tpl.docRevisionNo,
+          docEffectiveDate: tpl.docEffectiveDate,
+          engPreparedName: tpl.engPreparedName,
+          engCheckedName: tpl.engCheckedName,
+          engApprovedName: tpl.engApprovedName,
+          appearanceItems: { create: tpl.appearanceItems },
+          materialItems: { create: tpl.materialItems },
+          revisions: { create: tpl.revisions },
+          measurementItems: { create: tpl.measurementItems },
+        },
+      });
+    }
+    console.log(`Imported ${importedParts.length} new Master Parts & synced all Master Data tables!`);
+  }
+
+  console.log("Re-seeded exact WORM GEAR (IR.INJ.009.24 Rev.02) + 8 Excel templates!");
 }
 
 main()

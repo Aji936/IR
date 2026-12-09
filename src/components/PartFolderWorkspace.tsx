@@ -1,0 +1,437 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Calendar,
+  CheckCircle2,
+  ClipboardPlus,
+  Download,
+  Edit3,
+  FolderOpen,
+  Layers,
+  Printer,
+  Search,
+  Trash2,
+  X,
+  XCircle,
+} from "lucide-react";
+
+export interface FolderRecordItem {
+  id: string;
+  productionDate: string;
+  inspectionDate: string;
+  inspectionTime: string;
+  machineNo: string;
+  shift: string;
+  sampleAs: string;
+  materialLotNo: string;
+  overallResult: string;
+  inspectedByName: string | null;
+  checkedByName: string | null;
+  approvedByName: string | null;
+}
+
+export interface FolderPartInfo {
+  id: string;
+  partName: string;
+  partNo: string;
+  registerNo: string;
+  revisionNo: string;
+  moldNo: string;
+  gradeMaterial: string;
+  color: string;
+  modelCustomer: string;
+  cavityCount: number;
+  cavityLabels: string[];
+  drawingUrl: string | null;
+  measurementCount: number;
+  appearanceCount: number;
+}
+
+interface PartFolderWorkspaceProps {
+  part: FolderPartInfo;
+  initialRecords: FolderRecordItem[];
+}
+
+export default function PartFolderWorkspace({
+  part,
+  initialRecords,
+}: PartFolderWorkspaceProps) {
+  const [records, setRecords] = useState<FolderRecordItem[]>(initialRecords);
+  const [dateFilter, setDateFilter] = useState("");
+  const [shiftFilter, setShiftFilter] = useState("ALL");
+  const [resultFilter, setResultFilter] = useState("ALL");
+  const [searchText, setSearchText] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const filteredRecords = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return records.filter((rec) => {
+      if (dateFilter && rec.inspectionDate !== dateFilter) return false;
+      if (shiftFilter !== "ALL" && rec.shift !== shiftFilter) return false;
+      if (resultFilter !== "ALL" && rec.overallResult !== resultFilter) return false;
+      if (q) {
+        const hay = [
+          rec.machineNo,
+          rec.materialLotNo,
+          rec.inspectedByName || "",
+          rec.checkedByName || "",
+          rec.inspectionDate,
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [records, dateFilter, shiftFilter, resultFilter, searchText]);
+
+  const okCount = useMemo(
+    () => records.filter((r) => r.overallResult === "OK").length,
+    [records]
+  );
+  const ngCount = useMemo(
+    () => records.filter((r) => r.overallResult === "NG").length,
+    [records]
+  );
+
+  const handleDelete = async (rec: FolderRecordItem) => {
+    if (
+      !confirm(
+        `Hapus Inspection Record "${part.partName}" tanggal ${rec.inspectionDate} (Mesin ${rec.machineNo || "-"}, Shift ${rec.shift})?`
+      )
+    ) {
+      return;
+    }
+    setDeletingId(rec.id);
+    try {
+      const res = await fetch(`/api/inspections/${rec.id}`, { method: "DELETE" });
+      if (res.ok) {
+        setRecords((prev) => prev.filter((item) => item.id !== rec.id));
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const hasActiveFilters =
+    Boolean(dateFilter) || shiftFilter !== "ALL" || resultFilter !== "ALL" || Boolean(searchText);
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-5">
+      {/* Breadcrumb Navigation */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+          <Link
+            href="/inspections"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Semua Folder Master
+          </Link>
+          <span>/</span>
+          <span className="truncate font-bold text-slate-900">{part.partName}</span>
+        </div>
+
+        <Link
+          href={`/inspect?partId=${part.id}`}
+          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-blue-700 sm:text-sm"
+        >
+          <ClipboardPlus className="h-4 w-4" />
+          + Input Inspeksi Baru
+        </Link>
+      </div>
+
+      {/* Folder Master Part Header Card */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-amber-100 bg-gradient-to-r from-amber-50 to-slate-50 px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <FolderOpen className="h-5 w-5 text-amber-600" />
+            <span className="text-xs font-extrabold tracking-wide text-amber-900 uppercase">
+              Folder Master Part
+            </span>
+          </div>
+          <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
+            {part.registerNo} • Rev.{part.revisionNo}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+          {/* Technical Drawing Preview */}
+          <div className="flex h-24 w-full shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2 sm:w-32">
+            {part.drawingUrl ? (
+              <img
+                src={part.drawingUrl}
+                alt={part.partName}
+                className="h-full w-full object-contain"
+              />
+            ) : (
+              <span className="text-xs text-slate-400">No Drawing</span>
+            )}
+          </div>
+
+          {/* Part Specs */}
+          <div className="min-w-0 flex-1 space-y-2">
+            <div>
+              <h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">{part.partName}</h1>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <span className="rounded-md bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-700">
+                  {part.partNo}
+                </span>
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                  Mold: {part.moldNo}
+                </span>
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                  {part.gradeMaterial} ({part.color})
+                </span>
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                  {part.modelCustomer}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <Layers className="h-3.5 w-3.5 text-blue-600" />
+                {part.cavityCount} Cavity ({part.cavityLabels.join(", ")})
+              </span>
+              <span>• {part.measurementCount} Check Point</span>
+              <span>• {part.appearanceCount} Appearance Item</span>
+            </div>
+          </div>
+
+          {/* Mini Folder Stats */}
+          <div className="grid grid-cols-3 gap-2 sm:w-56">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-center">
+              <div className="text-[10px] font-bold text-slate-500 uppercase">Total</div>
+              <div className="text-lg font-black text-slate-900">{records.length}</div>
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-center">
+              <div className="text-[10px] font-bold text-emerald-700 uppercase">OK</div>
+              <div className="text-lg font-black text-emerald-700">{okCount}</div>
+            </div>
+            <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-center">
+              <div className="text-[10px] font-bold text-red-700 uppercase">NG</div>
+              <div className="text-lg font-black text-red-700">{ngCount}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Filter Bar for Part's Inspection Records */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
+            Riwayat Input &amp; Report — {part.partName} ({filteredRecords.length})
+          </h2>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setDateFilter("");
+                setShiftFilter("ALL");
+                setResultFilter("ALL");
+                setSearchText("");
+              }}
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200"
+            >
+              <X className="h-3.5 w-3.5" />
+              Reset Filter
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Date filter */}
+          <div className="relative">
+            <Calendar className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-slate-50/70 py-2 pr-3 pl-9 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
+              aria-label="Filter Tanggal Inspeksi"
+            />
+          </div>
+
+          {/* Shift filter */}
+          <div className="flex items-center gap-1">
+            {[
+              { val: "ALL", label: "Semua Shift" },
+              { val: "1", label: "S1" },
+              { val: "2", label: "S2" },
+              { val: "3", label: "S3" },
+            ].map((s) => (
+              <button
+                key={s.val}
+                type="button"
+                onClick={() => setShiftFilter(s.val)}
+                className={`flex-1 rounded-xl border py-2 text-xs font-bold transition ${
+                  shiftFilter === s.val
+                    ? "border-blue-600 bg-blue-600 text-white"
+                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Status OK/NG filter */}
+          <div className="flex items-center gap-1">
+            {["ALL", "OK", "NG"].map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setResultFilter(st)}
+                className={`flex-1 rounded-xl border py-2 text-xs font-bold transition ${
+                  resultFilter === st
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {st === "ALL" ? "Semua" : st}
+              </button>
+            ))}
+          </div>
+
+          {/* Text search */}
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Cari Mesin, Lot, Inspector..."
+              className="w-full rounded-xl border border-slate-300 bg-slate-50/70 py-2 pr-3 pl-9 text-xs font-medium text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Records List for This Part Folder */}
+      {filteredRecords.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-10 text-center">
+          <FolderOpen className="mx-auto h-10 w-10 text-slate-300" />
+          <p className="mt-2 text-sm font-semibold text-slate-600">
+            {records.length === 0
+              ? `Belum ada hasil input inspeksi di folder ${part.partName}.`
+              : "Tidak ada record yang cocok dengan filter tanggal/shift saat ini."}
+          </p>
+          <div className="mt-4 flex justify-center gap-2">
+            <Link
+              href={`/inspect?partId=${part.id}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
+            >
+              <ClipboardPlus className="h-4 w-4" />
+              Mulai Input Inspeksi Pertama
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredRecords.map((rec) => (
+            <div
+              key={rec.id}
+              className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-300 hover:shadow-md lg:flex-row lg:items-center"
+            >
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                      rec.overallResult === "NG"
+                        ? "bg-red-100 text-red-700"
+                        : rec.overallResult === "OK"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {rec.overallResult === "NG" ? (
+                      <XCircle className="h-3.5 w-3.5" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
+                    {rec.overallResult}
+                  </span>
+
+                  <span className="text-sm font-extrabold text-slate-900">
+                    {rec.inspectionDate}
+                  </span>
+                  <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
+                    {rec.inspectionTime}
+                  </span>
+                  <span className="rounded bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-700">
+                    Shift {rec.shift}
+                  </span>
+                  <span className="rounded bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                    {rec.sampleAs === "START_UP"
+                      ? "Start Up"
+                      : rec.sampleAs === "END"
+                        ? "End"
+                        : "Mass Prod."}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                  <span>
+                    Tgl Prod: <strong className="text-slate-700">{rec.productionDate}</strong>
+                  </span>
+                  <span>
+                    Mesin: <strong className="font-mono text-slate-700">{rec.machineNo || "-"}</strong>
+                  </span>
+                  <span>
+                    Lot Resin: <strong className="font-mono text-slate-700">{rec.materialLotNo || "-"}</strong>
+                  </span>
+                  <span>
+                    Inspector: <strong className="text-slate-700">{rec.inspectedByName || "-"}</strong>
+                  </span>
+                  {rec.checkedByName && (
+                    <span>
+                      Checked: <strong className="text-slate-700">{rec.checkedByName}</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* 1-Tap Report Portrait / Excel / Edit / Delete */}
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/inspections/${rec.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Report Portrait / PDF
+                </Link>
+                <a
+                  href={`/api/inspections/${rec.id}/export-xlsx`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Excel (.xlsx)
+                </a>
+                <Link
+                  href={`/inspections/${rec.id}/edit`}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Edit / TTD
+                </Link>
+                <button
+                  type="button"
+                  disabled={deletingId === rec.id}
+                  onClick={() => handleDelete(rec)}
+                  className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50 p-2 text-red-600 hover:bg-red-100 disabled:opacity-50"
+                  title="Hapus Record"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

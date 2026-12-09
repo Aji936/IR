@@ -182,12 +182,12 @@ export async function GET(
       views: [{ showGridLines: false }],
       pageSetup: {
         paperSize: 9, // A4
-        orientation: "landscape",
+        orientation: "portrait",
         fitToPage: true,
         fitToWidth: 1,
-        fitToHeight: measurementBlocks.length > 1 ? 0 : 1,
+        fitToHeight: 1,
         horizontalCentered: true,
-        verticalCentered: measurementBlocks.length === 1,
+        verticalCentered: true,
         margins: {
           left: 0.16,
           right: 0.16,
@@ -199,27 +199,27 @@ export async function GET(
       },
     });
 
-    // Dynamic grid: 3 left label cols + widest block's measurement slots
+    // Dynamic grid tuned for A4 Portrait 1-page balance: 3 left label cols + widest block's measurement slots
     const totalCols = 3 + maxItemsInAnyBlock;
     const rightTableStart = totalCols - 5;
 
-    ws.getColumn(1).width = 4.5;
-    ws.getColumn(2).width = 8.2;
-    ws.getColumn(3).width = 6.0;
+    ws.getColumn(1).width = 4.2;
+    ws.getColumn(2).width = 7.4;
+    ws.getColumn(3).width = 5.4;
     const firstBlockItems = measurementBlocks[0]?.items ?? [];
     for (let c = 4; c <= totalCols; c++) {
       const mItem = firstBlockItems[c - 4];
       const norm = (mItem?.itemLabel ?? "").replace(/\s+/g, "").toLowerCase();
       if (norm.startsWith("5(") || norm.includes("go") || norm.includes("stop")) {
-        ws.getColumn(c).width = 7.6;
+        ws.getColumn(c).width = 6.6;
       } else if (norm.startsWith("4(")) {
-        ws.getColumn(c).width = 8.8;
+        ws.getColumn(c).width = 7.6;
       } else if (maxItemsInAnyBlock >= 13) {
-        ws.getColumn(c).width = 8.4;
-      } else if (!mItem) {
         ws.getColumn(c).width = 7.2;
+      } else if (!mItem) {
+        ws.getColumn(c).width = 6.2;
       } else {
-        ws.getColumn(c).width = 10.2;
+        ws.getColumn(c).width = 8.8;
       }
     }
 
@@ -614,11 +614,11 @@ export async function GET(
       curRightRow++;
     }
 
-    // 3D. REMARK BOX (aligned cleanly to bottom of 3-row Env block on the left!)
+    // 3D. REMARK BOX (aligned cleanly to bottom of 3-row Env block on the left, balanced portrait height!)
     const remarkStartRow = curRightRow;
-    const midEndRow = Math.max(remarkStartRow + 3, midStartRow + 22);
+    const midEndRow = Math.max(remarkStartRow + 3, midStartRow + 25);
     for (let r = remarkStartRow; r <= midEndRow; r++) {
-      ws.getRow(r).height = 14.5;
+      ws.getRow(r).height = 15.5;
     }
     ws.mergeCells(remarkStartRow, rColNo, midEndRow, totalCols);
     ws.getCell(remarkStartRow, rColNo).value = `REMARK: ${record.remark ?? ""}`;
@@ -1025,7 +1025,7 @@ export async function GET(
       ws.getCell(r, totalCols).border = { ...ws.getCell(r, totalCols).border, right: MEDIUM };
     }
 
-    // Lock print area strictly to 1 single A4 Landscape page
+    // Lock print area strictly to 1 single A4 Portrait page
     ws.pageSetup.printArea = `A1:${colToLetter(totalCols)}${lastRow}`;
 
     const buffer = await wb.xlsx.writeBuffer();

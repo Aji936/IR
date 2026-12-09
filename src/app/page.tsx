@@ -61,7 +61,7 @@ export default async function DashboardPage() {
             <p className="text-sm text-slate-300">
               Input inspeksi cepat langsung dari HP di area mesin injection dengan validasi Auto-Judge
               (<strong>O / D / X</strong>), gambar Check Point zoomable, tanda tangan digital, cetak
-              A4 Landscape 100% identik, dan Export Excel (.xlsx).
+              A4 Portrait (1 halaman penuh), dan Export Excel (.xlsx) terkelompok per Folder Master.
             </p>
           </div>
 
@@ -125,10 +125,10 @@ export default async function DashboardPage() {
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Mulai Cepat — Pilih Part untuk Inspeksi
+              Folder Master Part ({parts.length} Template)
             </h2>
             <p className="text-xs text-slate-500">
-              Tap salah satu part untuk langsung membuka form input operator beserta gambar check point
+              Tap salah satu folder Master Part untuk membuka ruang kerja khusus part tersebut (Input Baru &amp; Arsip Report)
             </p>
           </div>
           {user?.role === "Admin" && (
@@ -142,11 +142,11 @@ export default async function DashboardPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {parts.map((p) => (
+          {parts.slice(0, 9).map((p) => (
             <Link
               key={p.id}
-              href={`/inspect?partId=${p.id}`}
-              className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 transition hover:border-blue-400 hover:bg-blue-50/50"
+              href={`/folders/${p.id}`}
+              className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 transition hover:border-amber-400 hover:bg-amber-50/40"
             >
               <div className="h-14 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white p-1">
                 {p.drawingUrl ? (
@@ -162,18 +162,39 @@ export default async function DashboardPage() {
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-bold text-slate-900 group-hover:text-blue-700">
-                  {p.partName}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="truncate text-sm font-bold text-slate-900 group-hover:text-blue-700">
+                    {p.partName}
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                      p._count.inspections > 0
+                        ? "bg-blue-600 text-white"
+                        : "bg-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {p._count.inspections} Rec
+                  </span>
                 </div>
                 <div className="font-mono text-xs font-semibold text-blue-700">{p.partNo}</div>
                 <div className="mt-0.5 text-[11px] text-slate-500">
-                  {p.registerNo} • {p.cavityCount} Cav • {p._count.measurementItems} Item
+                  {p.registerNo} • {p.moldNo} • {p.cavityCount} Cav
                 </div>
               </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-amber-600" />
             </Link>
           ))}
         </div>
+        {parts.length > 9 && (
+          <div className="mt-4 text-center">
+            <Link
+              href="/inspect"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              Lihat Semua {parts.length} Folder Master Part <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        )}
       </section>
 
       {/* RECENT INSPECTIONS */}

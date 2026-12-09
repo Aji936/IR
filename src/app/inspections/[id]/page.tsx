@@ -55,6 +55,7 @@ export default async function InspectionReportPage({
     <div className="min-h-screen bg-slate-200/80">
       <ReportToolbar
         recordId={record.id}
+        partId={partDTO.id}
         partName={partDTO.partName}
         registerNo={partDTO.registerNo}
         overallResult={record.overallResult}

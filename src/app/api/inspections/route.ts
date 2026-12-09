@@ -8,12 +8,16 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const partId = searchParams.get("partId")?.trim();
     const result = searchParams.get("result")?.trim();
+    const date = searchParams.get("date")?.trim();
+    const shift = searchParams.get("shift")?.trim();
     const q = searchParams.get("q")?.trim();
 
     const records = await prisma.inspectionRecord.findMany({
       where: {
         ...(partId ? { partId } : {}),
         ...(result && result !== "ALL" ? { overallResult: result } : {}),
+        ...(date ? { inspectionDate: date } : {}),
+        ...(shift && shift !== "ALL" ? { shift } : {}),
         ...(q
           ? {
               OR: [

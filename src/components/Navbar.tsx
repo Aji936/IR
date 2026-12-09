@@ -54,6 +54,9 @@ export default function Navbar({ initialUser }: NavbarProps) {
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
     if (href === "/admin/masters") return pathname.startsWith("/admin");
+    if (href === "/inspections") {
+      return pathname === "/inspections" || pathname.startsWith("/inspections/") || pathname.startsWith("/folders/");
+    }
     return pathname === href || pathname.startsWith(href + "/");
   };
 

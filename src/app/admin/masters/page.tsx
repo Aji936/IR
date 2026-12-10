@@ -33,6 +33,7 @@ import {
   UserDTO,
 } from "@/lib/types";
 import BackButton from "@/components/BackButton";
+import ImageAssetUploader from "@/components/ImageAssetUploader";
 import SignaturePad from "@/components/SignaturePad";
 
 type TabKey =
@@ -107,6 +108,7 @@ export default function AdminMastersPage() {
   const [uCanApprove, setUCanApprove] = useState(false);
   const [uStampText, setUStampText] = useState("");
   const [uSignUrl, setUSignUrl] = useState<string | null>(null);
+  const [uStampUrl, setUStampUrl] = useState<string | null>(null);
   const [uIsActive, setUIsActive] = useState(true);
 
   const flash = (msg: string) => {
@@ -142,6 +144,7 @@ export default function AdminMastersPage() {
     setUCanApprove(false);
     setUStampText("");
     setUSignUrl(null);
+    setUStampUrl(null);
     setUIsActive(true);
   };
 
@@ -263,6 +266,7 @@ export default function AdminMastersPage() {
         canApprove: uCanApprove,
         stampText: uStampText,
         signatureUrl: uSignUrl,
+        stampUrl: uStampUrl,
         isActive: uIsActive,
       }),
     });
@@ -1078,11 +1082,20 @@ export default function AdminMastersPage() {
                 </div>
 
                 <SignaturePad
-                  label="Tanda Tangan / Stempel Default User"
+                  label="Gambar Tanda Tangan User (Upload PNG/JPG atau Gores)"
                   nameValue={uFullName}
                   signValue={uSignUrl}
                   onNameChange={setUFullName}
                   onSignChange={setUSignUrl}
+                  compact
+                />
+
+                <ImageAssetUploader
+                  label="Gambar Stempel User (PNG Transparan / JPG)"
+                  helperText="Otomatis digunakan pada kolom Result Before/After & Approval saat user ini login/dipilih"
+                  folder="stamps"
+                  value={uStampUrl}
+                  onChange={setUStampUrl}
                   compact
                 />
 
@@ -1157,17 +1170,27 @@ export default function AdminMastersPage() {
                           </div>
                         </td>
                         <td className="py-2.5">
-                          {u.signatureUrl ? (
-                            <img
-                              src={u.signatureUrl}
-                              alt="sign"
-                              className="h-7 max-w-20 object-contain"
-                            />
-                          ) : (
-                            <span className="text-[10px] text-slate-400">
-                              {u.stampText || "-"}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {u.signatureUrl && (
+                              <img
+                                src={u.signatureUrl}
+                                alt="TTD"
+                                title="Tanda Tangan"
+                                className="h-7 max-w-16 rounded border border-slate-200 bg-slate-50 object-contain p-0.5"
+                              />
+                            )}
+                            {u.stampUrl && (
+                              <img
+                                src={u.stampUrl}
+                                alt="Stempel"
+                                title="Stempel"
+                                className="h-7 max-w-16 rounded border border-blue-200 bg-blue-50/40 object-contain p-0.5"
+                              />
+                            )}
+                            {!u.signatureUrl && !u.stampUrl && (
+                              <span className="text-[10px] italic text-slate-400">Belum diunggah</span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2.5 text-right">
                           <div className="inline-flex gap-1">
@@ -1185,6 +1208,7 @@ export default function AdminMastersPage() {
                                 setUCanApprove(u.canApprove);
                                 setUStampText(u.stampText || "");
                                 setUSignUrl(u.signatureUrl || null);
+                                setUStampUrl(u.stampUrl || null);
                                 setUIsActive(u.isActive);
                               }}
                               className="rounded border border-slate-200 p-1.5 hover:bg-slate-50"

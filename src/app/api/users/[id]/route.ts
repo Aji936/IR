@@ -50,6 +50,7 @@ export async function PUT(
       canCheck: Boolean(body.canCheck),
       canApprove: Boolean(body.canApprove),
       signatureUrl: body.signatureUrl !== undefined ? body.signatureUrl || null : undefined,
+      stampUrl: body.stampUrl !== undefined ? body.stampUrl || null : undefined,
       stampText: body.stampText ? String(body.stampText).trim() : null,
       isActive: body.isActive !== false,
     };
@@ -71,6 +72,7 @@ export async function PUT(
         canCheck: true,
         canApprove: true,
         signatureUrl: true,
+        stampUrl: true,
         stampText: true,
         isActive: true,
       },

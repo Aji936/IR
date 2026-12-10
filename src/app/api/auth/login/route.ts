@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
         role,
         position: user.position,
         signatureUrl: user.signatureUrl,
+        stampUrl: user.stampUrl,
         stampText: user.stampText,
       },
     });

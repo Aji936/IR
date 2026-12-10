@@ -101,6 +101,7 @@ export default async function InspectPage({
           canCheck: true,
           canApprove: true,
           signatureUrl: true,
+          stampUrl: true,
           stampText: true,
           isActive: true,
         },

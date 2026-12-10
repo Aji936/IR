@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -165,7 +166,7 @@ export default function InspectionInputForm({
     existingRecord?.beforeResultByName ?? currentUser?.fullName ?? ""
   );
   const [beforeResultSign, setBeforeResultSign] = useState<string | null>(
-    existingRecord?.beforeResultSign ?? currentUser?.signatureUrl ?? null
+    existingRecord?.beforeResultSign ?? currentUser?.stampUrl ?? currentUser?.signatureUrl ?? null
   );
 
   const [afterResultStatus, setAfterResultStatus] = useState<string>(
@@ -225,7 +226,7 @@ export default function InspectionInputForm({
     existingRecord?.inspectedByName ?? currentUser?.fullName ?? ""
   );
   const [inspectedBySign, setInspectedBySign] = useState<string | null>(
-    existingRecord?.inspectedBySign ?? currentUser?.signatureUrl ?? null
+    existingRecord?.inspectedBySign ?? currentUser?.signatureUrl ?? currentUser?.stampUrl ?? null
   );
   const [checkedByName, setCheckedByName] = useState(existingRecord?.checkedByName ?? "");
   const [checkedBySign, setCheckedBySign] = useState<string | null>(
@@ -421,13 +422,17 @@ export default function InspectionInputForm({
   const handleSelectApprover = (
     userId: string,
     setName: (n: string) => void,
-    setSign: (s: string | null) => void
+    setSign: (s: string | null) => void,
+    preferStamp = false
   ) => {
     const found = masters.approvers.find((u) => u.id === userId);
     if (!found) return;
     setName(found.fullName);
-    if (found.signatureUrl) {
-      setSign(found.signatureUrl);
+    const asset = preferStamp
+      ? found.stampUrl || found.signatureUrl || null
+      : found.signatureUrl || found.stampUrl || null;
+    if (asset) {
+      setSign(asset);
     }
   };
 
@@ -472,13 +477,14 @@ export default function InspectionInputForm({
 
   const applyCurrentUserToStage = (stage: "before" | "after") => {
     if (!currentUser) return;
+    const boundStamp = currentUser.stampUrl || currentUser.signatureUrl || null;
     if (stage === "before") {
       setBeforeResultByName(currentUser.fullName);
-      if (currentUser.signatureUrl) setBeforeResultSign(currentUser.signatureUrl);
+      if (boundStamp) setBeforeResultSign(boundStamp);
       if (!beforeResultStatus) setBeforeResultStatus(overallResult === "NG" ? "NG" : "OK");
     } else {
       setAfterResultByName(currentUser.fullName);
-      if (currentUser.signatureUrl) setAfterResultSign(currentUser.signatureUrl);
+      if (boundStamp) setAfterResultSign(boundStamp);
       if (!afterResultStatus) setAfterResultStatus(overallResult === "NG" ? "NG" : "OK");
     }
   };
@@ -1583,18 +1589,26 @@ export default function InspectionInputForm({
         )}
       </section>
 
-      {/* CARD 6C: DIGITAL STAMP / SIGNATURE FOR RESULT BEFORE & AFTER */}
+      {/* CARD 6C: UPLOADED STAMP / SIGNATURE FOR RESULT BEFORE & AFTER (NO AI STAMP) */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-3 flex items-center gap-2">
-          <Stamp className="h-5 w-5 text-blue-600" />
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              7. Tanda Tangan / Stempel Result ({hasAnnealStage ? "BEFORE ANNEAL & AFTER ANNEAL" : "BEFORE & AFTER"})
-            </h2>
-            <p className="text-xs text-slate-500">
-              Sisipkan tanda tangan atau stempel digital OK / NG secara terpisah untuk kolom Result Before dan After pada Report &amp; Export Excel.
-            </p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Stamp className="h-5 w-5 text-blue-600" />
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                7. Gambar Stempel / Tanda Tangan Result ({hasAnnealStage ? "BEFORE ANNEAL & AFTER ANNEAL" : "BEFORE & AFTER"})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Memuat langsung gambar stempel / tanda tangan asli yang diunggah oleh User/Admin (PNG transparan / JPG).
+              </p>
+            </div>
           </div>
+          <Link
+            href="/profile"
+            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+          >
+            Atur Stempel Profil Saya
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1611,19 +1625,19 @@ export default function InspectionInputForm({
                   className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-white px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-50"
                 >
                   <UserCheck className="h-3.5 w-3.5" />
-                  Pakai Profil Login ({currentUser.username})
+                  Gunakan Stempel Saya ({currentUser.username})
                 </button>
               )}
             </div>
 
             <div className="grid grid-cols-3 gap-1.5">
               {[
-                { val: "", label: "Auto" },
-                { val: "OK", label: "OK / PASSED" },
-                { val: "NG", label: "NG / HOLD" },
+                { val: "", label: "Tanpa Label" },
+                { val: "OK", label: "OK" },
+                { val: "NG", label: "NG" },
               ].map((opt) => (
                 <button
-                  key={`bef-${opt.val || "auto"}`}
+                  key={`bef-${opt.val || "none"}`}
                   type="button"
                   onClick={() => setBeforeResultStatus(opt.val)}
                   className={`rounded-lg border py-1.5 text-[11px] font-extrabold transition ${
@@ -1644,20 +1658,20 @@ export default function InspectionInputForm({
             <select
               defaultValue=""
               onChange={(e) =>
-                handleSelectApprover(e.target.value, setBeforeResultByName, setBeforeResultSign)
+                handleSelectApprover(e.target.value, setBeforeResultByName, setBeforeResultSign, true)
               }
               className="w-full rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800"
             >
-              <option value="">-- Pilih User/Stempel Before (Master) --</option>
+              <option value="">-- Muat Stempel User Terunggah (Before) --</option>
               {masters.approvers.map((u) => (
                 <option key={`bef-u-${u.id}`} value={u.id}>
-                  {u.fullName} (@{u.username})
+                  {u.fullName} (@{u.username}) {u.stampUrl ? "✓ Stempel" : u.signatureUrl ? "✓ TTD" : "(Belum upload)"}
                 </option>
               ))}
             </select>
 
             <SignaturePad
-              label={hasAnnealStage ? "TTD / Stempel Result (Before Anneal)" : "TTD / Stempel Result (Before)"}
+              label={hasAnnealStage ? "Gambar Stempel / TTD (Before Anneal)" : "Gambar Stempel / TTD (Before)"}
               nameValue={beforeResultByName}
               signValue={beforeResultSign}
               onNameChange={setBeforeResultByName}
@@ -1679,19 +1693,19 @@ export default function InspectionInputForm({
                   className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50"
                 >
                   <UserCheck className="h-3.5 w-3.5" />
-                  Pakai Profil Login ({currentUser.username})
+                  Gunakan Stempel Saya ({currentUser.username})
                 </button>
               )}
             </div>
 
             <div className="grid grid-cols-3 gap-1.5">
               {[
-                { val: "", label: "Kosong / Auto" },
-                { val: "OK", label: "OK / PASSED" },
-                { val: "NG", label: "NG / HOLD" },
+                { val: "", label: "Tanpa Label" },
+                { val: "OK", label: "OK" },
+                { val: "NG", label: "NG" },
               ].map((opt) => (
                 <button
-                  key={`aft-${opt.val || "auto"}`}
+                  key={`aft-${opt.val || "none"}`}
                   type="button"
                   onClick={() => setAfterResultStatus(opt.val)}
                   className={`rounded-lg border py-1.5 text-[11px] font-extrabold transition ${
@@ -1712,20 +1726,20 @@ export default function InspectionInputForm({
             <select
               defaultValue=""
               onChange={(e) =>
-                handleSelectApprover(e.target.value, setAfterResultByName, setAfterResultSign)
+                handleSelectApprover(e.target.value, setAfterResultByName, setAfterResultSign, true)
               }
               className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800"
             >
-              <option value="">-- Pilih User/Stempel After (Master) --</option>
+              <option value="">-- Muat Stempel User Terunggah (After) --</option>
               {masters.approvers.map((u) => (
                 <option key={`aft-u-${u.id}`} value={u.id}>
-                  {u.fullName} (@{u.username})
+                  {u.fullName} (@{u.username}) {u.stampUrl ? "✓ Stempel" : u.signatureUrl ? "✓ TTD" : "(Belum upload)"}
                 </option>
               ))}
             </select>
 
             <SignaturePad
-              label={hasAnnealStage ? "TTD / Stempel Result (After Anneal)" : "TTD / Stempel Result (After)"}
+              label={hasAnnealStage ? "Gambar Stempel / TTD (After Anneal)" : "Gambar Stempel / TTD (After)"}
               nameValue={afterResultByName}
               signValue={afterResultSign}
               onNameChange={setAfterResultByName}
@@ -1759,20 +1773,37 @@ export default function InspectionInputForm({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {/* Inspected by */}
           <div className="space-y-2">
-            <select
-              defaultValue=""
-              onChange={(e) =>
-                handleSelectApprover(e.target.value, setInspectedByName, setInspectedBySign)
-              }
-              className="w-full rounded-lg border border-blue-200 bg-blue-50/50 px-2.5 py-2 text-xs font-bold text-slate-800"
-            >
-              <option value="">-- Pilih Inspected by (Master) --</option>
-              {inspectorOptions.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.fullName} {u.position ? `(${u.position})` : ""}
-                </option>
-              ))}
-            </select>
+            <div className="flex gap-1.5">
+              <select
+                defaultValue=""
+                onChange={(e) =>
+                  handleSelectApprover(e.target.value, setInspectedByName, setInspectedBySign)
+                }
+                className="min-w-0 flex-1 rounded-lg border border-blue-200 bg-blue-50/50 px-2.5 py-2 text-xs font-bold text-slate-800"
+              >
+                <option value="">-- Pilih Inspected by (Master) --</option>
+                {inspectorOptions.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName} {u.position ? `(${u.position})` : ""}
+                  </option>
+                ))}
+              </select>
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInspectedByName(currentUser.fullName);
+                    if (currentUser.signatureUrl || currentUser.stampUrl) {
+                      setInspectedBySign(currentUser.signatureUrl || currentUser.stampUrl || null);
+                    }
+                  }}
+                  title="Isi otomatis dengan TTD akun login"
+                  className="shrink-0 rounded-lg border border-blue-300 bg-white px-2 text-[11px] font-bold text-blue-700 hover:bg-blue-50"
+                >
+                  Saya
+                </button>
+              )}
+            </div>
             <SignaturePad
               label="Inspected by"
               nameValue={inspectedByName}
@@ -1784,20 +1815,37 @@ export default function InspectionInputForm({
 
           {/* Checked by */}
           <div className="space-y-2">
-            <select
-              defaultValue=""
-              onChange={(e) =>
-                handleSelectApprover(e.target.value, setCheckedByName, setCheckedBySign)
-              }
-              className="w-full rounded-lg border border-purple-200 bg-purple-50/50 px-2.5 py-2 text-xs font-bold text-slate-800"
-            >
-              <option value="">-- Pilih Checked by (Master) --</option>
-              {checkerOptions.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.fullName} {u.position ? `(${u.position})` : ""}
-                </option>
-              ))}
-            </select>
+            <div className="flex gap-1.5">
+              <select
+                defaultValue=""
+                onChange={(e) =>
+                  handleSelectApprover(e.target.value, setCheckedByName, setCheckedBySign)
+                }
+                className="min-w-0 flex-1 rounded-lg border border-purple-200 bg-purple-50/50 px-2.5 py-2 text-xs font-bold text-slate-800"
+              >
+                <option value="">-- Pilih Checked by (Master) --</option>
+                {checkerOptions.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName} {u.position ? `(${u.position})` : ""}
+                  </option>
+                ))}
+              </select>
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCheckedByName(currentUser.fullName);
+                    if (currentUser.signatureUrl || currentUser.stampUrl) {
+                      setCheckedBySign(currentUser.signatureUrl || currentUser.stampUrl || null);
+                    }
+                  }}
+                  title="Isi otomatis dengan TTD akun login"
+                  className="shrink-0 rounded-lg border border-purple-300 bg-white px-2 text-[11px] font-bold text-purple-700 hover:bg-purple-50"
+                >
+                  Saya
+                </button>
+              )}
+            </div>
             <SignaturePad
               label="Checked by"
               nameValue={checkedByName}
@@ -1809,20 +1857,37 @@ export default function InspectionInputForm({
 
           {/* Approved by */}
           <div className="space-y-2">
-            <select
-              defaultValue=""
-              onChange={(e) =>
-                handleSelectApprover(e.target.value, setApprovedByName, setApprovedBySign)
-              }
-              className="w-full rounded-lg border border-emerald-200 bg-emerald-50/50 px-2.5 py-2 text-xs font-bold text-slate-800"
-            >
-              <option value="">-- Pilih Approved by (Master) --</option>
-              {approverOptions.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.fullName} {u.position ? `(${u.position})` : ""}
-                </option>
-              ))}
-            </select>
+            <div className="flex gap-1.5">
+              <select
+                defaultValue=""
+                onChange={(e) =>
+                  handleSelectApprover(e.target.value, setApprovedByName, setApprovedBySign)
+                }
+                className="min-w-0 flex-1 rounded-lg border border-emerald-200 bg-emerald-50/50 px-2.5 py-2 text-xs font-bold text-slate-800"
+              >
+                <option value="">-- Pilih Approved by (Master) --</option>
+                {approverOptions.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName} {u.position ? `(${u.position})` : ""}
+                  </option>
+                ))}
+              </select>
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApprovedByName(currentUser.fullName);
+                    if (currentUser.signatureUrl || currentUser.stampUrl) {
+                      setApprovedBySign(currentUser.signatureUrl || currentUser.stampUrl || null);
+                    }
+                  }}
+                  title="Isi otomatis dengan TTD akun login"
+                  className="shrink-0 rounded-lg border border-emerald-300 bg-white px-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50"
+                >
+                  Saya
+                </button>
+              )}
+            </div>
             <SignaturePad
               label="Approved by"
               nameValue={approvedByName}

@@ -10,7 +10,8 @@ import {
   judgeSingleReading,
   safeJsonParse,
 } from "@/lib/autoJudge";
-import { ChecklistResultsMap, MeasurementValuesMap, PartRevisionDTO } from "@/lib/types";
+import { ChecklistResultsMap, MeasurementValuesMap, PartRevisionDTO, ReportSettingDTO } from "@/lib/types";
+import { DEFAULT_REPORT_SETTING, sanitizeReportSetting } from "@/lib/reportSettings";
 
 const DOTTED: ExcelJS.Border = { style: "dotted", color: { argb: "FF000000" } };
 const THIN: ExcelJS.Border = { style: "thin", color: { argb: "FF000000" } };
@@ -51,12 +52,6 @@ const OK_FILL: ExcelJS.Fill = {
   type: "pattern",
   pattern: "solid",
   fgColor: { argb: "FFDCFCE7" },
-};
-
-const STAMP_OK_FILL: ExcelJS.Fill = {
-  type: "pattern",
-  pattern: "solid",
-  fgColor: { argb: "FFEFF6FF" },
 };
 
 function formatTimeColon(val: string | null | undefined): string {
@@ -150,28 +145,58 @@ function applyBoxBorder(
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await context.params;
-    const record = await prisma.inspectionRecord.findUnique({
-      where: { id },
-      include: {
-        part: {
-          include: {
-            appearanceItems: { orderBy: { sortOrder: "asc" } },
-            materialItems: { orderBy: { sortOrder: "asc" } },
-            revisions: { orderBy: { sortOrder: "asc" } },
-            measurementItems: { orderBy: { sortOrder: "asc" } },
+    const [record, savedSetting] = await Promise.all([
+      prisma.inspectionRecord.findUnique({
+        where: { id },
+        include: {
+          part: {
+            include: {
+              appearanceItems: { orderBy: { sortOrder: "asc" } },
+              materialItems: { orderBy: { sortOrder: "asc" } },
+              revisions: { orderBy: { sortOrder: "asc" } },
+              measurementItems: { orderBy: { sortOrder: "asc" } },
+            },
           },
         },
-      },
-    });
+      }),
+      prisma.reportSetting.findUnique({ where: { id: "default" } }),
+    ]);
 
     if (!record) {
       return NextResponse.json({ error: "Inspection record not found" }, { status: 404 });
     }
+
+    // Merge saved DB ReportSetting with any live query parameter overrides from Setting Report panel
+    const sp = new URL(req.url).searchParams;
+    const mergedRaw: Partial<ReportSettingDTO> = {
+      ...(savedSetting ? sanitizeReportSetting(savedSetting) : DEFAULT_REPORT_SETTING),
+    };
+    const numParam = (k: keyof ReportSettingDTO) => {
+      const v = sp.get(k);
+      if (v !== null && v !== "" && !Number.isNaN(Number(v))) {
+        (mergedRaw as Record<string, number>)[k] = Number(v);
+      }
+    };
+    (
+      [
+        "printScale",
+        "marginTop",
+        "marginBottom",
+        "marginLeft",
+        "marginRight",
+        "drawingHeightMm",
+        "tableFontSize",
+        "rowHeightPx",
+        "checkedColWidth",
+      ] as (keyof ReportSettingDTO)[]
+    ).forEach(numParam);
+    const reportSetting = sanitizeReportSetting(mergedRaw);
+    const mmToIn = (mm: number) => Number((mm / 25.4).toFixed(3));
 
     const part = record.part;
     const appearanceResults = safeJsonParse<ChecklistResultsMap>(record.appearanceResults, {});
@@ -211,41 +236,66 @@ export async function GET(
         horizontalCentered: true,
         verticalCentered: true,
         margins: {
-          left: 0.12,
-          right: 0.12,
-          top: 0.12,
-          bottom: 0.12,
-          header: 0.06,
-          footer: 0.06,
+          left: mmToIn(reportSetting.marginLeft),
+          right: mmToIn(reportSetting.marginRight),
+          top: mmToIn(reportSetting.marginTop),
+          bottom: mmToIn(reportSetting.marginBottom),
+          header: 0.04,
+          footer: 0.04,
         },
       },
     });
 
-    // Dynamic grid tuned for A4 Portrait 1-page balance: 3 left label cols + widest block's measurement slots
+    // Dynamic grid tuned for A4 Portrait 1-page balance + Spacious Checked by & Approved by columns!
     const totalCols = 3 + maxItemsInAnyBlock;
     const rightTableStart = totalCols - 5;
 
+    // Snug Mold/Machine/Cavity/Shift cols (col 8 label, col 9 value) -> remaining right cols 10..totalCols split evenly for Checked by & Approved by!
+    const moldLabelCol = 8;
+    const moldValCol = 9;
+    const signAreaStart = 10;
+    const signAreaSpan = Math.max(2, totalCols - signAreaStart + 1);
+    const checkedSpan = Math.max(1, Math.floor(signAreaSpan / 2));
+    const signCheckedStart = signAreaStart;
+    const signCheckedEnd = signCheckedStart + checkedSpan - 1;
+    const signApprovedStart = signCheckedEnd + 1;
+    const signApprovedEnd = totalCols;
+
+    // Scale approval column widths from user's Setting Report checkedColWidth (8%..18%, default 12.5%)
+    const approvalWidthFactor = reportSetting.checkedColWidth / 12.5;
+    const fontPt = Number(Math.max(6.5, Math.min(10, reportSetting.tableFontSize + 0.4)).toFixed(1));
+    const dataRowPt = Number(Math.max(12.5, Math.min(24, reportSetting.rowHeightPx * 0.85)).toFixed(1));
+
     ws.getColumn(1).width = 4.2;
-    ws.getColumn(2).width = 7.4;
-    ws.getColumn(3).width = 5.4;
+    ws.getColumn(2).width = 7.6;
+    ws.getColumn(3).width = 5.6;
     const firstBlockItems = measurementBlocks[0]?.items ?? [];
     for (let c = 4; c <= totalCols; c++) {
       const mItem = firstBlockItems[c - 4];
       const norm = (mItem?.itemLabel ?? "").replace(/\s+/g, "").toLowerCase();
+      let w = 8.4;
       if (norm.startsWith("5(") || norm.includes("go") || norm.includes("stop")) {
-        ws.getColumn(c).width = 6.6;
+        w = 6.8;
       } else if (norm.startsWith("4(")) {
-        ws.getColumn(c).width = 7.6;
+        w = 7.6;
       } else if (maxItemsInAnyBlock >= 13) {
-        ws.getColumn(c).width = 7.2;
+        w = 7.2;
       } else if (!mItem) {
-        ws.getColumn(c).width = 6.2;
-      } else {
-        ws.getColumn(c).width = 8.8;
+        w = 7.4;
       }
+      // Keep Mold/Machine/Cavity/Shift cols snug (cols 8 & 9), and give spacious room to Checked by & Approved by cols (10..totalCols)!
+      if (c === moldLabelCol) {
+        w = Math.min(w, 8.2);
+      } else if (c === moldValCol) {
+        w = Math.max(7.8, Math.min(w, 9.2));
+      } else if (c >= signCheckedStart) {
+        w = Number((Math.max(w, 10.5) * approvalWidthFactor).toFixed(1));
+        if (w === 9) w = 9.2;
+      }
+      ws.getColumn(c).width = w;
     }
 
-    const baseFont: Partial<ExcelJS.Font> = { name: "Arial", size: 8 };
+    const baseFont: Partial<ExcelJS.Font> = { name: "Arial", size: fontPt };
 
     // ==================== 1. HEADER ATAS (ROWS 1-3) ====================
     ws.getRow(1).height = 16;
@@ -305,9 +355,7 @@ export async function GET(
       ws.getCell(r, metaLabelCol - 1).border = { ...ws.getCell(r, metaLabelCol - 1).border, right: THIN };
     }
 
-    // ==================== 2. BLOK INFORMASI PART + CHECKED/APPROVED (ROWS 4-7) ====================
-    for (let r = 4; r <= 7; r++) ws.getRow(r).height = 15.5;
-
+    // ==================== 2. BLOK INFORMASI PART + SPACIOUS CHECKED/APPROVED (ROWS 4-7) ====================
     const infoLeftRows: [string, string][] = [
       ["Part Name", part.partName],
       ["Part No.", part.partNo],
@@ -323,16 +371,13 @@ export async function GET(
     const infoRightRows: [string, string][] = [
       ["Mold No.", activeMoldNo],
       ["Machine No.", record.machineNo],
-      ["Cavity", `${activeCavityCount} Cavity`],
+      ["Cavity", `${activeCavityCount} Cav`],
       ["Shift", record.shift],
     ];
 
-    const signCheckedCol = totalCols - 1;
-    const signApprovedCol = totalCols;
-    const rightInfoValEnd = signCheckedCol - 1;
-
     for (let i = 0; i < 4; i++) {
       const r = 4 + i;
+      // Left block: cols 1-2 label, cols 3-4 value
       ws.mergeCells(r, 1, r, 2);
       ws.mergeCells(r, 3, r, 4);
       ws.getCell(r, 1).value = infoLeftRows[i][0];
@@ -341,80 +386,95 @@ export async function GET(
       ws.getCell(r, 3).value = infoLeftRows[i][1];
       ws.getCell(r, 3).font = { ...baseFont, bold: i <= 1 };
 
-      ws.mergeCells(r, 5, r, 6);
-      ws.mergeCells(r, 7, r, 8);
+      // Middle block: col 5 label, cols 6-7 value
       ws.getCell(r, 5).value = infoMidRows[i][0];
       ws.getCell(r, 5).font = { ...baseFont, bold: true };
       ws.getCell(r, 5).fill = SUBHEADER_FILL;
-      ws.getCell(r, 7).value = infoMidRows[i][1];
-      ws.getCell(r, 7).font = baseFont;
+      ws.mergeCells(r, 6, r, 7);
+      ws.getCell(r, 6).value = infoMidRows[i][1];
+      ws.getCell(r, 6).font = baseFont;
 
-      ws.mergeCells(r, 9, r, 10);
-      if (rightInfoValEnd > 11) {
-        ws.mergeCells(r, 11, r, rightInfoValEnd);
-      }
-      ws.getCell(r, 9).value = infoRightRows[i][0];
-      ws.getCell(r, 9).font = { ...baseFont, bold: true };
-      ws.getCell(r, 9).fill = SUBHEADER_FILL;
-      ws.getCell(r, 11).value = infoRightRows[i][1];
-      ws.getCell(r, 11).font = { ...baseFont, bold: i === 0 };
+      // Snug Right Info block: col 8 label, col 9 value (leaves cols 10..totalCols wide open for Checked by & Approved by!)
+      ws.getCell(r, moldLabelCol).value = infoRightRows[i][0];
+      ws.getCell(r, moldLabelCol).font = { ...baseFont, bold: true };
+      ws.getCell(r, moldLabelCol).fill = SUBHEADER_FILL;
+      ws.getCell(r, moldValCol).value = infoRightRows[i][1];
+      ws.getCell(r, moldValCol).font = { ...baseFont, bold: i === 0 };
 
-      for (const colIdx of [1, 3, 5, 7, 9, 11]) {
+      for (const colIdx of [1, 3, 5, 6, moldLabelCol, moldValCol]) {
         ws.getCell(r, colIdx).alignment = {
           vertical: "middle",
           horizontal: "left",
           wrapText: true,
         };
       }
+      // Give rows 5 & 6 generous height (24pt each = 48pt total) for spacious Checked by & Approved by signatures!
+      const minRowH = i === 1 || i === 2 ? Math.max(23, dataRowPt + 7) : Math.max(17, dataRowPt + 2);
       ws.getRow(r).height = Math.max(
-        16,
-        calcWrappedRowHeight(infoLeftRows[i][1], 18, 16, 10),
-        calcWrappedRowHeight(infoMidRows[i][1], 18, 16, 10)
+        minRowH,
+        calcWrappedRowHeight(infoLeftRows[i][1], 18, minRowH, 10),
+        calcWrappedRowHeight(infoMidRows[i][1], 18, minRowH, 10)
       );
     }
 
-    // Checked by & Approved by boxes
-    ws.getCell(4, signCheckedCol).value = "Checked by";
-    ws.getCell(4, signCheckedCol).font = { name: "Arial", size: 7.5, bold: true };
-    ws.getCell(4, signCheckedCol).fill = HEADER_FILL;
-    ws.getCell(4, signCheckedCol).alignment = { horizontal: "center", vertical: "middle" };
+    // Spacious Merged Checked by & Approved by boxes (2+ cols each, 48pt+ tall signature canvas!)
+    if (signCheckedEnd > signCheckedStart) {
+      ws.mergeCells(4, signCheckedStart, 4, signCheckedEnd);
+      ws.mergeCells(7, signCheckedStart, 7, signCheckedEnd);
+    }
+    if (signApprovedEnd > signApprovedStart) {
+      ws.mergeCells(4, signApprovedStart, 4, signApprovedEnd);
+      ws.mergeCells(7, signApprovedStart, 7, signApprovedEnd);
+    }
+    ws.mergeCells(5, signCheckedStart, 6, signCheckedEnd);
+    ws.mergeCells(5, signApprovedStart, 6, signApprovedEnd);
 
-    ws.getCell(4, signApprovedCol).value = "Approved by";
-    ws.getCell(4, signApprovedCol).font = { name: "Arial", size: 7.5, bold: true };
-    ws.getCell(4, signApprovedCol).fill = HEADER_FILL;
-    ws.getCell(4, signApprovedCol).alignment = { horizontal: "center", vertical: "middle" };
+    ws.getCell(4, signCheckedStart).value = "Checked by";
+    ws.getCell(4, signCheckedStart).font = { name: "Arial", size: fontPt, bold: true };
+    ws.getCell(4, signCheckedStart).fill = HEADER_FILL;
+    ws.getCell(4, signCheckedStart).alignment = { horizontal: "center", vertical: "middle" };
 
-    ws.mergeCells(5, signCheckedCol, 6, signCheckedCol);
-    ws.mergeCells(5, signApprovedCol, 6, signApprovedCol);
+    ws.getCell(4, signApprovedStart).value = "Approved by";
+    ws.getCell(4, signApprovedStart).font = { name: "Arial", size: fontPt, bold: true };
+    ws.getCell(4, signApprovedStart).fill = HEADER_FILL;
+    ws.getCell(4, signApprovedStart).alignment = { horizontal: "center", vertical: "middle" };
 
-    ws.getCell(7, signCheckedCol).value = record.checkedByName ?? "";
-    ws.getCell(7, signCheckedCol).font = { name: "Arial", size: 7, bold: true };
-    ws.getCell(7, signCheckedCol).alignment = { horizontal: "center", vertical: "middle" };
+    ws.getCell(7, signCheckedStart).value = record.checkedByName ?? "";
+    ws.getCell(7, signCheckedStart).font = { name: "Arial", size: fontPt - 0.5, bold: true };
+    ws.getCell(7, signCheckedStart).alignment = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: true,
+    };
 
-    ws.getCell(7, signApprovedCol).value = record.approvedByName ?? "";
-    ws.getCell(7, signApprovedCol).font = { name: "Arial", size: 7, bold: true };
-    ws.getCell(7, signApprovedCol).alignment = { horizontal: "center", vertical: "middle" };
+    ws.getCell(7, signApprovedStart).value = record.approvedByName ?? "";
+    ws.getCell(7, signApprovedStart).font = { name: "Arial", size: fontPt - 0.5, bold: true };
+    ws.getCell(7, signApprovedStart).alignment = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: true,
+    };
 
     const checkedSignImg = resolveLocalImage(record.checkedBySign);
     if (checkedSignImg) {
       const imgId = wb.addImage({ buffer: checkedSignImg.buffer as never, extension: checkedSignImg.extension });
       ws.addImage(imgId, {
-        tl: { col: signCheckedCol - 1 + 0.1, row: 4 + 0.1 },
-        br: { col: signCheckedCol - 0.1, row: 6 - 0.1 },
+        tl: { col: signCheckedStart - 1 + 0.15, row: 4 + 0.08 },
+        br: { col: signCheckedEnd - 0.15, row: 6 - 0.08 },
       } as unknown as ExcelJS.ImageRange);
     }
     const approvedSignImg = resolveLocalImage(record.approvedBySign);
     if (approvedSignImg) {
       const imgId = wb.addImage({ buffer: approvedSignImg.buffer as never, extension: approvedSignImg.extension });
       ws.addImage(imgId, {
-        tl: { col: signApprovedCol - 1 + 0.1, row: 4 + 0.1 },
-        br: { col: signApprovedCol - 0.1, row: 6 - 0.1 },
+        tl: { col: signApprovedStart - 1 + 0.15, row: 4 + 0.08 },
+        br: { col: signApprovedEnd - 0.15, row: 6 - 0.08 },
       } as unknown as ExcelJS.ImageRange);
     }
 
     applyBoxBorder(ws, 4, 1, 7, totalCols);
     for (let r = 4; r <= 7; r++) {
-      for (const divCol of [4, 8, rightInfoValEnd, signCheckedCol]) {
+      for (const divCol of [4, 7, moldValCol, signCheckedEnd]) {
         ws.getCell(r, divCol).border = { ...ws.getCell(r, divCol).border, right: THIN };
       }
     }
@@ -684,11 +744,12 @@ export async function GET(
       curRightRow++;
     }
 
-    // 3D. REMARK BOX (aligned cleanly to bottom of 3-row Env block on the left, balanced portrait height!)
+    // 3D. REMARK BOX (height dynamically tuned from Setting Report drawingHeightMm!)
     const remarkStartRow = curRightRow;
-    const midEndRow = Math.max(remarkStartRow + 3, midStartRow + 25);
+    const minMidRowsForDrawing = Math.max(16, Math.round(reportSetting.drawingHeightMm / 3.4) + 3);
+    const midEndRow = Math.max(remarkStartRow + 3, midStartRow + minMidRowsForDrawing);
     for (let r = remarkStartRow; r <= midEndRow; r++) {
-      ws.getRow(r).height = 15.5;
+      ws.getRow(r).height = Math.max(15, dataRowPt);
     }
     ws.mergeCells(remarkStartRow, rColNo, midEndRow, totalCols);
     ws.getCell(remarkStartRow, rColNo).value = `REMARK: ${record.remark ?? ""}`;
@@ -816,14 +877,9 @@ export async function GET(
       } as unknown as ExcelJS.ImageRange);
     }
 
-    // Result : Header + BEFORE / AFTER Digital Stamp & Signature Images
-    const beforeStatus = record.beforeResultStatus || record.overallResult;
+    // Result : Header + BEFORE / AFTER Uploaded Stamp & Signature Images ONLY (ZERO AI-generated stamps)
+    const beforeStatus = record.beforeResultStatus || "";
     const afterStatus = record.afterResultStatus || "";
-    const beforeColor =
-      beforeStatus === "NG" ? "FFB91C1C" : beforeStatus === "OK" ? "FF1D4ED8" : "FF475569";
-    const afterColor =
-      afterStatus === "NG" ? "FFB91C1C" : afterStatus === "OK" ? "FF1D4ED8" : "FF475569";
-
     const beforeLabel = hasAnnealStage ? "BEFORE ANNEAL" : "BEFORE";
     const afterLabel = hasAnnealStage ? "AFTER ANNEAL" : "AFTER";
 
@@ -833,7 +889,7 @@ export async function GET(
         ws.mergeCells(envStartRow, resStartCol, envStartRow, beforeEndCol);
       }
       ws.getCell(envStartRow, resStartCol).value = `Result (${beforeLabel})`;
-      ws.getCell(envStartRow, resStartCol).font = { name: "Arial", size: 6.5, bold: true };
+      ws.getCell(envStartRow, resStartCol).font = { name: "Arial", size: 6.8, bold: true };
       ws.getCell(envStartRow, resStartCol).fill = SUBHEADER_FILL;
       ws.getCell(envStartRow, resStartCol).alignment = { horizontal: "center", vertical: "middle" };
 
@@ -841,78 +897,72 @@ export async function GET(
         ws.mergeCells(envStartRow, afterStartCol, envStartRow, leftEndCol);
       }
       ws.getCell(envStartRow, afterStartCol).value = `Result (${afterLabel})`;
-      ws.getCell(envStartRow, afterStartCol).font = { name: "Arial", size: 6.5, bold: true };
+      ws.getCell(envStartRow, afterStartCol).font = { name: "Arial", size: 6.8, bold: true };
       ws.getCell(envStartRow, afterStartCol).fill = SUBHEADER_FILL;
       ws.getCell(envStartRow, afterStartCol).alignment = { horizontal: "center", vertical: "middle" };
 
-      // Row 2-3: BEFORE Stamp + Signature
+      // Row 2-3: BEFORE Uploaded Stamp Image + optional plain name/status caption
       ws.mergeCells(envStartRow + 1, resStartCol, midEndRow, beforeEndCol);
       const befCell = ws.getCell(envStartRow + 1, resStartCol);
-      const befBy = record.beforeResultByName || record.inspectedByName || "";
-      befCell.value =
-        beforeStatus === "OK"
-          ? `OK / PASS\n${record.inspectionDate}${befBy ? ` • ${befBy}` : ""}`
-          : beforeStatus === "NG"
-            ? `NG / HOLD\n${record.inspectionDate}${befBy ? ` • ${befBy}` : ""}`
-            : befBy || "PENDING";
-      befCell.font = { name: "Arial", size: 7, bold: true, color: { argb: beforeColor } };
-      befCell.fill =
-        beforeStatus === "NG" ? NG_FILL : beforeStatus === "OK" ? STAMP_OK_FILL : SUBHEADER_FILL;
+      const befBy = record.beforeResultByName || "";
+      const befSignImg = resolveLocalImage(record.beforeResultSign);
+      befCell.value = befSignImg ? befBy : [beforeStatus, befBy].filter(Boolean).join("\n");
+      befCell.font = {
+        name: "Arial",
+        size: 7,
+        bold: true,
+        color: { argb: beforeStatus === "NG" ? "FFB91C1C" : "FF0F172A" },
+      };
       befCell.alignment = {
         horizontal: "center",
-        vertical: record.beforeResultSign ? "bottom" : "middle",
+        vertical: befSignImg ? "bottom" : "middle",
         wrapText: true,
       };
 
-      const befSignImg = resolveLocalImage(record.beforeResultSign);
       if (befSignImg) {
         const imgId = wb.addImage({
           buffer: befSignImg.buffer as never,
           extension: befSignImg.extension,
         });
         ws.addImage(imgId, {
-          tl: { col: resStartCol - 1 + 0.12, row: envStartRow + 0.08 },
-          br: { col: beforeEndCol - 0.12, row: midEndRow - 0.55 },
+          tl: { col: resStartCol - 1 + 0.1, row: envStartRow + 0.06 },
+          br: { col: beforeEndCol - 0.1, row: midEndRow - (befBy ? 0.42 : 0.08) },
         } as unknown as ExcelJS.ImageRange);
       }
 
-      // Row 2-3: AFTER Stamp + Signature
+      // Row 2-3: AFTER Uploaded Stamp Image + optional plain name/status caption
       ws.mergeCells(envStartRow + 1, afterStartCol, midEndRow, leftEndCol);
       const aftCell = ws.getCell(envStartRow + 1, afterStartCol);
       const aftBy = record.afterResultByName || "";
-      aftCell.value =
-        afterStatus === "OK"
-          ? `OK / PASS\n${record.inspectionDate}${aftBy ? ` • ${aftBy}` : ""}`
-          : afterStatus === "NG"
-            ? `NG / HOLD\n${record.inspectionDate}${aftBy ? ` • ${aftBy}` : ""}`
-            : aftBy || "";
-      aftCell.font = { name: "Arial", size: 7, bold: true, color: { argb: afterColor } };
-      aftCell.fill =
-        afterStatus === "NG" ? NG_FILL : afterStatus === "OK" ? STAMP_OK_FILL : SUBHEADER_FILL;
+      const aftSignImg = resolveLocalImage(record.afterResultSign);
+      aftCell.value = aftSignImg ? aftBy : [afterStatus, aftBy].filter(Boolean).join("\n");
+      aftCell.font = {
+        name: "Arial",
+        size: 7,
+        bold: true,
+        color: { argb: afterStatus === "NG" ? "FFB91C1C" : "FF0F172A" },
+      };
       aftCell.alignment = {
         horizontal: "center",
-        vertical: record.afterResultSign ? "bottom" : "middle",
+        vertical: aftSignImg ? "bottom" : "middle",
         wrapText: true,
       };
 
-      const aftSignImg = resolveLocalImage(record.afterResultSign);
       if (aftSignImg) {
         const imgId = wb.addImage({
           buffer: aftSignImg.buffer as never,
           extension: aftSignImg.extension,
         });
         ws.addImage(imgId, {
-          tl: { col: afterStartCol - 1 + 0.12, row: envStartRow + 0.08 },
-          br: { col: leftEndCol - 0.12, row: midEndRow - 0.55 },
+          tl: { col: afterStartCol - 1 + 0.1, row: envStartRow + 0.06 },
+          br: { col: leftEndCol - 0.1, row: midEndRow - (aftBy ? 0.42 : 0.08) },
         } as unknown as ExcelJS.ImageRange);
       }
     } else {
       ws.mergeCells(envStartRow, resStartCol, midEndRow, leftEndCol);
       const resCell = ws.getCell(envStartRow, resStartCol);
-      resCell.value = `${beforeStatus || "PENDING"}\n${record.inspectionDate}`;
-      resCell.font = { name: "Arial", size: 7.5, bold: true, color: { argb: beforeColor } };
-      resCell.fill =
-        beforeStatus === "NG" ? NG_FILL : beforeStatus === "OK" ? STAMP_OK_FILL : SUBHEADER_FILL;
+      resCell.value = beforeStatus || "";
+      resCell.font = { name: "Arial", size: 7.5, bold: true };
       resCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     }
 
@@ -932,35 +982,13 @@ export async function GET(
     for (let c = 1; c <= leftEndCol; c++) {
       ws.getCell(midStartRow, c).border = { ...ws.getCell(midStartRow, c).border, top: THIN };
     }
-    // Env block borders + double-border digital stamp frames for BEFORE & AFTER
+    // Clean solid borders for Env block + Before/After Result boxes (NO AI double-border stamp)
     applyBoxBorder(ws, envStartRow, 1, midEndRow, leftEndCol);
     for (let r = envStartRow; r <= midEndRow; r++) {
       ws.getCell(r, 3).border = { ...ws.getCell(r, 3).border, right: THIN };
       ws.getCell(r, inspEndCol).border = { ...ws.getCell(r, inspEndCol).border, right: THIN };
       if (hasTwoResCols) {
         ws.getCell(r, beforeEndCol).border = { ...ws.getCell(r, beforeEndCol).border, right: THIN };
-      }
-    }
-    const doubleBefore: ExcelJS.Border = { style: "double", color: { argb: beforeColor } };
-    const doubleAfter: ExcelJS.Border = { style: "double", color: { argb: afterColor } };
-    for (let r = envStartRow + 1; r <= midEndRow; r++) {
-      for (let c = resStartCol; c <= beforeEndCol; c++) {
-        ws.getCell(r, c).border = {
-          top: r === envStartRow + 1 ? doubleBefore : undefined,
-          bottom: r === midEndRow ? doubleBefore : undefined,
-          left: c === resStartCol ? doubleBefore : undefined,
-          right: c === beforeEndCol ? doubleBefore : undefined,
-        };
-      }
-      if (hasTwoResCols && (afterStatus || record.afterResultSign)) {
-        for (let c = afterStartCol; c <= leftEndCol; c++) {
-          ws.getCell(r, c).border = {
-            top: r === envStartRow + 1 ? doubleAfter : undefined,
-            bottom: r === midEndRow ? doubleAfter : undefined,
-            left: c === afterStartCol ? doubleAfter : undefined,
-            right: c === leftEndCol ? doubleAfter : undefined,
-          };
-        }
       }
     }
 
@@ -1049,8 +1077,8 @@ export async function GET(
         const c = cIdx + 1;
         const r1 = cavStartRow + cIdx * 2;
         const r2 = r1 + 1;
-        ws.getRow(r1).height = 13.5;
-        ws.getRow(r2).height = 13.5;
+        ws.getRow(r1).height = dataRowPt;
+        ws.getRow(r2).height = dataRowPt;
 
         ws.mergeCells(r1, 2, r2, 2);
         const cavCell = ws.getCell(r1, 2);

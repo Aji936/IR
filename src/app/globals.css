@@ -12,10 +12,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ==================== FULL-PAGE A4 PORTRAIT PRINT STYLES (margin 3mm -> 204mm x 291mm) ==================== */
+/* ==================== DENSE FULL-PAGE A4 PORTRAIT PRINT STYLES (default margin 2.5mm -> 205mm x 292mm) ==================== */
 @page {
   size: A4 portrait;
-  margin: 3mm;
+  margin: 2.5mm;
 }
 
 .ir-sheet {
@@ -23,48 +23,12 @@ body {
   color: #000000;
   font-family: Arial, Helvetica, sans-serif;
   width: 100%;
-  max-width: 204mm;
-  min-height: 290mm;
+  max-width: var(--ir-page-w, 205mm);
+  min-height: var(--ir-page-h, 291mm);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  border: 1.6px solid #000000;
-}
-
-.qa-stamp {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border-style: double;
-  border-width: 2.2px;
-  border-radius: 5px;
-  padding: 1px 4px;
-  transform: rotate(-1.5deg);
-  line-height: 1.04;
-  text-transform: uppercase;
-  user-select: none;
-  max-width: 100%;
-}
-
-.qa-stamp-ok {
-  border-color: #1d4ed8;
-  color: #1d4ed8;
-  background: rgba(239, 246, 255, 0.8);
-}
-
-.qa-stamp-ng {
-  border-color: #b91c1c;
-  color: #b91c1c;
-  background: rgba(254, 242, 242, 0.88);
-}
-
-.qa-stamp-pending {
-  border-color: #64748b;
-  border-style: dashed;
-  border-width: 1.4px;
-  color: #475569;
-  background: rgba(248, 250, 252, 0.85);
+  border: 1.5px solid #000000;
 }
 
 .ir-sheet table {
@@ -110,8 +74,8 @@ body {
   border: 1.3px solid #000000;
   border-radius: 9999px;
   min-width: 14px;
-  height: 12px;
-  padding: 0 2.5px;
+  height: 13px;
+  padding: 0 3px;
   font-weight: 700;
 }
 
@@ -119,11 +83,10 @@ body {
   html,
   body {
     background: #ffffff !important;
-    width: 204mm !important;
-    height: 291mm !important;
+    width: 100% !important;
+    height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
-    overflow: hidden !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -140,17 +103,16 @@ body {
   .print-container {
     padding: 0 !important;
     margin: 0 !important;
-    width: 204mm !important;
-    height: 291mm !important;
-    overflow: hidden !important;
+    width: 100% !important;
+    overflow: visible !important;
     background: #ffffff !important;
   }
 
   .ir-sheet {
-    width: 204mm !important;
-    max-width: 204mm !important;
-    min-height: 290mm !important;
-    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: var(--ir-page-h, 291mm) !important;
+    margin: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     box-shadow: none !important;

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { safeJsonParse } from "@/lib/autoJudge";
+import { DEFAULT_REPORT_SETTING, sanitizeReportSetting } from "@/lib/reportSettings";
 import {
   ChecklistResultsMap,
   InspectionRecordDTO,
@@ -8,8 +9,7 @@ import {
   PartRevisionDTO,
   PartTemplateDTO,
 } from "@/lib/types";
-import ReportToolbar from "@/components/ReportToolbar";
-import InspectionReportSheet from "@/components/InspectionReportSheet";
+import ReportPreviewContainer from "@/components/ReportPreviewContainer";
 
 export const dynamic = "force-dynamic";
 
@@ -20,19 +20,22 @@ export default async function InspectionReportPage({
 }) {
   const { id } = await params;
 
-  const record = await prisma.inspectionRecord.findUnique({
-    where: { id },
-    include: {
-      part: {
-        include: {
-          appearanceItems: { orderBy: { sortOrder: "asc" } },
-          materialItems: { orderBy: { sortOrder: "asc" } },
-          revisions: { orderBy: { sortOrder: "asc" } },
-          measurementItems: { orderBy: { sortOrder: "asc" } },
+  const [record, savedSetting] = await Promise.all([
+    prisma.inspectionRecord.findUnique({
+      where: { id },
+      include: {
+        part: {
+          include: {
+            appearanceItems: { orderBy: { sortOrder: "asc" } },
+            materialItems: { orderBy: { sortOrder: "asc" } },
+            revisions: { orderBy: { sortOrder: "asc" } },
+            measurementItems: { orderBy: { sortOrder: "asc" } },
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.reportSetting.findUnique({ where: { id: "default" } }),
+  ]);
 
   if (!record) notFound();
 
@@ -55,19 +58,15 @@ export default async function InspectionReportPage({
     updatedAt: record.updatedAt.toISOString(),
   };
 
-  return (
-    <div className="min-h-screen bg-slate-200/80">
-      <ReportToolbar
-        recordId={record.id}
-        partId={partDTO.id}
-        partName={partDTO.partName}
-        registerNo={partDTO.registerNo}
-        overallResult={record.overallResult}
-      />
+  const initialSetting = savedSetting
+    ? sanitizeReportSetting(savedSetting)
+    : { ...DEFAULT_REPORT_SETTING };
 
-      <div className="print-container overflow-x-auto px-4 py-6">
-        <InspectionReportSheet record={recordDTO} part={partDTO} />
-      </div>
-    </div>
+  return (
+    <ReportPreviewContainer
+      record={recordDTO}
+      part={partDTO}
+      initialSetting={initialSetting}
+    />
   );
 }

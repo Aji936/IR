@@ -109,20 +109,24 @@ export default function Navbar({ initialUser }: NavbarProps) {
             })}
           </nav>
 
-          {/* Right User Badge & Logout */}
+          {/* Right User Badge (Links to /profile for Signature/Stamp Upload) & Logout */}
           {user && (
             <div className="flex shrink-0 items-center gap-2">
-              <div className="hidden items-center gap-1.5 rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs sm:flex">
+              <Link
+                href="/profile"
+                title="Profil & Upload Tanda Tangan / Stempel"
+                className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs transition hover:border-blue-500 hover:bg-slate-700"
+              >
                 {isAdmin ? (
                   <Shield className="h-3.5 w-3.5 text-amber-400" />
                 ) : (
                   <UserIcon className="h-3.5 w-3.5 text-emerald-400" />
                 )}
-                <span className="max-w-28 truncate font-semibold text-slate-100">
+                <span className="max-w-24 truncate font-semibold text-slate-100 sm:max-w-28">
                   {user.fullName}
                 </span>
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                  className={`hidden rounded px-1.5 py-0.5 text-[10px] font-bold sm:inline ${
                     isAdmin
                       ? "bg-amber-500/20 text-amber-300"
                       : "bg-emerald-500/20 text-emerald-300"
@@ -130,7 +134,7 @@ export default function Navbar({ initialUser }: NavbarProps) {
                 >
                   {user.role}
                 </span>
-              </div>
+              </Link>
 
               <button
                 type="button"

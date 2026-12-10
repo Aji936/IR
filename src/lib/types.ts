@@ -105,8 +105,21 @@ export interface UserDTO {
   canCheck: boolean;
   canApprove: boolean;
   signatureUrl?: string | null;
+  stampUrl?: string | null;
   stampText?: string | null;
   isActive: boolean;
+}
+
+export interface ReportSettingDTO {
+  printScale: number;      // 80 - 120 (%)
+  marginTop: number;       // mm
+  marginBottom: number;    // mm
+  marginLeft: number;      // mm
+  marginRight: number;     // mm
+  drawingHeightMm: number; // mm (40 - 140)
+  tableFontSize: number;   // px (5.5 - 10.5)
+  rowHeightPx: number;     // px (12 - 28)
+  checkedColWidth: number; // % per Checked/Approved col (8 - 18)
 }
 
 export interface MasterMaterialDTO {

@@ -49,6 +49,7 @@ export async function getCurrentUser() {
       canCheck: true,
       canApprove: true,
       signatureUrl: true,
+      stampUrl: true,
       stampText: true,
       isActive: true,
     },

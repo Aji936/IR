@@ -55,6 +55,7 @@ export default async function EditInspectionPage({
           canCheck: true,
           canApprove: true,
           signatureUrl: true,
+          stampUrl: true,
           stampText: true,
           isActive: true,
         },

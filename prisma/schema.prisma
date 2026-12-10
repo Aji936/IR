@@ -18,6 +18,7 @@ model User {
   canCheck     Boolean  @default(false)
   canApprove   Boolean  @default(false)
   signatureUrl String?
+  stampUrl     String?
   stampText    String?
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
@@ -200,9 +201,23 @@ model InspectionRecord {
   engCheckedSign    String?
   engApprovedName   String?
   engApprovedSign   String?
-  appearanceResults String       @default("{}")
-  materialResults   String       @default("{}")
-  measurementValues String       @default("{}")
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
+  appearanceResults  String       @default("{}")
+  materialResults    String       @default("{}")
+  measurementValues  String       @default("{}")
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+}
+
+model ReportSetting {
+  id              String   @id @default("default")
+  printScale      Int      @default(100)   // 80 - 120 (%)
+  marginTop       Float    @default(2.5)   // mm
+  marginBottom    Float    @default(2.5)   // mm
+  marginLeft      Float    @default(2.5)   // mm
+  marginRight     Float    @default(2.5)   // mm
+  drawingHeightMm Int      @default(78)    // mm
+  tableFontSize   Float    @default(7.4)   // px / pt
+  rowHeightPx     Int      @default(17)    // px
+  checkedColWidth Float    @default(12.5)  // % per column (Checked by / Approved by)
+  updatedAt       DateTime @updatedAt
 }

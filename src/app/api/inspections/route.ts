@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { computeOverallResult, safeJsonParse } from "@/lib/autoJudge";
-import { ChecklistResultsMap, MeasurementValuesMap } from "@/lib/types";
+import { ChecklistResultsMap, MeasurementValuesMap, PartRevisionDTO } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
   try {
@@ -50,6 +50,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       records.map((r) => ({
         ...r,
+        revisionEntries: r.revisionEntries
+          ? safeJsonParse<PartRevisionDTO[] | null>(r.revisionEntries, null)
+          : null,
         appearanceResults: safeJsonParse<ChecklistResultsMap>(r.appearanceResults, {}),
         materialResults: safeJsonParse<ChecklistResultsMap>(r.materialResults, {}),
         measurementValues: safeJsonParse<MeasurementValuesMap>(r.measurementValues, {}),
@@ -101,6 +104,16 @@ export async function POST(req: NextRequest) {
       baseAcsResult: body.baseAcsResult ?? null,
     });
 
+    const revisionEntries: PartRevisionDTO[] | null = Array.isArray(body.revisionEntries)
+      ? body.revisionEntries.map((rv: Partial<PartRevisionDTO>, idx: number) => ({
+          sortOrder: idx + 1,
+          revNo: String(rv.revNo ?? "").trim(),
+          revDate: String(rv.revDate ?? "").trim(),
+          description: String(rv.description ?? "").trim(),
+          by: String(rv.by ?? "").trim(),
+        }))
+      : null;
+
     const created = await prisma.inspectionRecord.create({
       data: {
         partId: part.id,
@@ -123,6 +136,13 @@ export async function POST(req: NextRequest) {
         samplingTime: String(body.samplingTime ?? ""),
         remark: body.remark ? String(body.remark) : null,
         overallResult,
+        beforeResultStatus: body.beforeResultStatus ? String(body.beforeResultStatus) : null,
+        beforeResultSign: body.beforeResultSign || null,
+        beforeResultByName: body.beforeResultByName ? String(body.beforeResultByName) : null,
+        afterResultStatus: body.afterResultStatus ? String(body.afterResultStatus) : null,
+        afterResultSign: body.afterResultSign || null,
+        afterResultByName: body.afterResultByName ? String(body.afterResultByName) : null,
+        revisionEntries: revisionEntries ? JSON.stringify(revisionEntries) : null,
         inspectedByName: body.inspectedByName || null,
         inspectedBySign: body.inspectedBySign || null,
         checkedByName: body.checkedByName || null,
@@ -144,6 +164,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         ...created,
+        revisionEntries,
         appearanceResults,
         materialResults,
         measurementValues,

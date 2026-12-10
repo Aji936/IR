@@ -179,9 +179,16 @@ model InspectionRecord {
   temperature       String
   humidity          String
   samplingTime      String
-  remark            String?
-  overallResult     String       @default("PENDING")
-  inspectedByName   String?
+  remark             String?
+  overallResult      String       @default("PENDING")
+  beforeResultStatus String?
+  beforeResultSign   String?
+  beforeResultByName String?
+  afterResultStatus  String?
+  afterResultSign    String?
+  afterResultByName  String?
+  revisionEntries    String?      // JSON array of manual { revNo, revDate, description, by }
+  inspectedByName    String?
   inspectedBySign   String?
   checkedByName     String?
   checkedBySign     String?

@@ -19,7 +19,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const user = await prisma.user.findUnique({ where: { username } });
+    let user = await prisma.user.findUnique({ where: { username } });
+    if (!user) {
+      const candidates = await prisma.user.findMany();
+      user =
+        candidates.find((u) => u.username.toLowerCase() === username.toLowerCase()) ?? null;
+    }
     if (!user || !user.isActive || !verifyPassword(password, user.passwordHash)) {
       return NextResponse.json(
         { error: "Username atau password salah" },

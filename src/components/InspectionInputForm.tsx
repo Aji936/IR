@@ -8,12 +8,17 @@ import {
   ClipboardList,
   Eye,
   Grid,
+  History,
   Layers,
   PenTool,
+  Plus,
   Ruler,
   Save,
   Smartphone,
+  Stamp,
   Thermometer,
+  Trash2,
+  UserCheck,
   XCircle,
 } from "lucide-react";
 import {
@@ -22,6 +27,7 @@ import {
   InspectionRecordDTO,
   MasterBundleDTO,
   MeasurementValuesMap,
+  PartRevisionDTO,
   PartTemplateDTO,
   SampleAsType,
   UserDTO,
@@ -137,6 +143,41 @@ export default function InspectionInputForm({
     existingRecord?.remark ?? selectedPart?.defaultRemark ?? ""
   );
 
+  // Manual Revision History entries (defaults to selected Part's revisions, freely editable/addable/deletable)
+  const [revisionEntries, setRevisionEntries] = useState<PartRevisionDTO[]>(() => {
+    if (existingRecord?.revisionEntries && existingRecord.revisionEntries.length > 0) {
+      return existingRecord.revisionEntries;
+    }
+    return (selectedPart?.revisions ?? []).map((rv, idx) => ({
+      sortOrder: idx + 1,
+      revNo: rv.revNo,
+      revDate: rv.revDate,
+      description: rv.description,
+      by: rv.by,
+    }));
+  });
+
+  // Result Digital Stamp / Signature for BEFORE & AFTER columns
+  const [beforeResultStatus, setBeforeResultStatus] = useState<string>(
+    existingRecord?.beforeResultStatus ?? ""
+  );
+  const [beforeResultByName, setBeforeResultByName] = useState<string>(
+    existingRecord?.beforeResultByName ?? currentUser?.fullName ?? ""
+  );
+  const [beforeResultSign, setBeforeResultSign] = useState<string | null>(
+    existingRecord?.beforeResultSign ?? currentUser?.signatureUrl ?? null
+  );
+
+  const [afterResultStatus, setAfterResultStatus] = useState<string>(
+    existingRecord?.afterResultStatus ?? ""
+  );
+  const [afterResultByName, setAfterResultByName] = useState<string>(
+    existingRecord?.afterResultByName ?? ""
+  );
+  const [afterResultSign, setAfterResultSign] = useState<string | null>(
+    existingRecord?.afterResultSign ?? null
+  );
+
   // Checklists & Measurements
   const [appearanceResults, setAppearanceResults] = useState<ChecklistResultsMap>(
     existingRecord?.appearanceResults ?? {}
@@ -231,6 +272,15 @@ export default function InspectionInputForm({
       setPartWeightAllCav("");
       setBaseAcsResult("");
       setRemark(selectedPart.defaultRemark ?? "");
+      setRevisionEntries(
+        (selectedPart.revisions ?? []).map((rv, idx) => ({
+          sortOrder: idx + 1,
+          revNo: rv.revNo,
+          revDate: rv.revDate,
+          description: rv.description,
+          by: rv.by,
+        }))
+      );
       setAppearanceResults({});
       setMaterialResults({});
       setMeasurementValues({});
@@ -381,6 +431,58 @@ export default function InspectionInputForm({
     }
   };
 
+  const hasAnnealStage = useMemo(
+    () =>
+      measurementBlocks.some((b) => b.blockName.toUpperCase().includes("ANNEAL")),
+    [measurementBlocks]
+  );
+
+  const addRevisionRow = () => {
+    const nextNum = String(revisionEntries.length + 1).padStart(2, "0");
+    const today = todayISO();
+    setRevisionEntries((prev) => [
+      ...prev,
+      {
+        sortOrder: prev.length + 1,
+        revNo: nextNum,
+        revDate: today,
+        description: "",
+        by: currentUser?.fullName || "QA-QC",
+      },
+    ]);
+  };
+
+  const updateRevisionRow = (
+    idx: number,
+    field: keyof Pick<PartRevisionDTO, "revNo" | "revDate" | "description" | "by">,
+    value: string
+  ) => {
+    setRevisionEntries((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row))
+    );
+  };
+
+  const removeRevisionRow = (idx: number) => {
+    setRevisionEntries((prev) =>
+      prev
+        .filter((_, i) => i !== idx)
+        .map((row, i) => ({ ...row, sortOrder: i + 1 }))
+    );
+  };
+
+  const applyCurrentUserToStage = (stage: "before" | "after") => {
+    if (!currentUser) return;
+    if (stage === "before") {
+      setBeforeResultByName(currentUser.fullName);
+      if (currentUser.signatureUrl) setBeforeResultSign(currentUser.signatureUrl);
+      if (!beforeResultStatus) setBeforeResultStatus(overallResult === "NG" ? "NG" : "OK");
+    } else {
+      setAfterResultByName(currentUser.fullName);
+      if (currentUser.signatureUrl) setAfterResultSign(currentUser.signatureUrl);
+      if (!afterResultStatus) setAfterResultStatus(overallResult === "NG" ? "NG" : "OK");
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPart) return;
@@ -408,6 +510,19 @@ export default function InspectionInputForm({
         humidity,
         samplingTime,
         remark,
+        beforeResultStatus: beforeResultStatus || null,
+        beforeResultByName: beforeResultByName || null,
+        beforeResultSign: beforeResultSign || null,
+        afterResultStatus: afterResultStatus || null,
+        afterResultByName: afterResultByName || null,
+        afterResultSign: afterResultSign || null,
+        revisionEntries: revisionEntries.map((rv, idx) => ({
+          sortOrder: idx + 1,
+          revNo: rv.revNo,
+          revDate: rv.revDate,
+          description: rv.description,
+          by: rv.by,
+        })),
         inspectedByName,
         inspectedBySign,
         checkedByName,
@@ -1375,12 +1490,258 @@ export default function InspectionInputForm({
         )}
       </section>
 
+      {/* CARD 6B: MANUAL REVISION HISTORY (EDITABLE PER RECORD) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <History className="h-5 w-5 text-blue-600" />
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                6. Revision History (Isi / Edit Manual)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Otomatis terisi dari Master Part. Tambah, ubah, atau hapus baris sesuai revisi terbaru agar langsung tercetak pada tabel REVISION di Report.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={addRevisionRow}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Tambah Revision
+          </button>
+        </div>
+
+        {revisionEntries.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500">
+            Belum ada baris Revision. Klik <strong>+ Tambah Revision</strong> untuk menambahkan secara manual.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {revisionEntries.map((rev, idx) => (
+              <div
+                key={`rev-edit-${idx}`}
+                className="grid grid-cols-12 items-end gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5"
+              >
+                <div className="col-span-3 sm:col-span-2">
+                  <label className="mb-0.5 block text-[10px] font-bold text-slate-500">No</label>
+                  <input
+                    type="text"
+                    value={rev.revNo}
+                    onChange={(e) => updateRevisionRow(idx, "revNo", e.target.value)}
+                    placeholder="01"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-slate-900 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+                <div className="col-span-5 sm:col-span-3">
+                  <label className="mb-0.5 block text-[10px] font-bold text-slate-500">Date</label>
+                  <input
+                    type="text"
+                    value={rev.revDate}
+                    onChange={(e) => updateRevisionRow(idx, "revDate", e.target.value)}
+                    placeholder="10-Dec-26 / 2026-12-10"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+                <div className="col-span-4 sm:col-span-2">
+                  <label className="mb-0.5 block text-[10px] font-bold text-slate-500">By</label>
+                  <input
+                    type="text"
+                    value={rev.by}
+                    onChange={(e) => updateRevisionRow(idx, "by", e.target.value)}
+                    placeholder="Eng / QA-QC"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+                <div className="col-span-10 sm:col-span-4">
+                  <label className="mb-0.5 block text-[10px] font-bold text-slate-500">
+                    Description
+                  </label>
+                  <input
+                    type="text"
+                    value={rev.description}
+                    onChange={(e) => updateRevisionRow(idx, "description", e.target.value)}
+                    placeholder="Keterangan perubahan revisi..."
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+                <div className="col-span-2 flex justify-end sm:col-span-1">
+                  <button
+                    type="button"
+                    onClick={() => removeRevisionRow(idx)}
+                    title="Hapus baris revisi"
+                    className="inline-flex h-[32px] w-[32px] items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* CARD 6C: DIGITAL STAMP / SIGNATURE FOR RESULT BEFORE & AFTER */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="mb-3 flex items-center gap-2">
+          <Stamp className="h-5 w-5 text-blue-600" />
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              7. Tanda Tangan / Stempel Result ({hasAnnealStage ? "BEFORE ANNEAL & AFTER ANNEAL" : "BEFORE & AFTER"})
+            </h2>
+            <p className="text-xs text-slate-500">
+              Sisipkan tanda tangan atau stempel digital OK / NG secara terpisah untuk kolom Result Before dan After pada Report &amp; Export Excel.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {/* BEFORE STAGE */}
+          <div className="space-y-2.5 rounded-xl border border-blue-200 bg-blue-50/30 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="rounded-md bg-blue-700 px-2.5 py-0.5 text-xs font-extrabold text-white">
+                {hasAnnealStage ? "BEFORE ANNEAL" : "BEFORE"}
+              </span>
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={() => applyCurrentUserToStage("before")}
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-white px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-50"
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Pakai Profil Login ({currentUser.username})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { val: "", label: "Auto" },
+                { val: "OK", label: "OK / PASSED" },
+                { val: "NG", label: "NG / HOLD" },
+              ].map((opt) => (
+                <button
+                  key={`bef-${opt.val || "auto"}`}
+                  type="button"
+                  onClick={() => setBeforeResultStatus(opt.val)}
+                  className={`rounded-lg border py-1.5 text-[11px] font-extrabold transition ${
+                    beforeResultStatus === opt.val
+                      ? opt.val === "NG"
+                        ? "border-red-600 bg-red-600 text-white"
+                        : opt.val === "OK"
+                          ? "border-blue-700 bg-blue-700 text-white"
+                          : "border-slate-800 bg-slate-800 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              defaultValue=""
+              onChange={(e) =>
+                handleSelectApprover(e.target.value, setBeforeResultByName, setBeforeResultSign)
+              }
+              className="w-full rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+            >
+              <option value="">-- Pilih User/Stempel Before (Master) --</option>
+              {masters.approvers.map((u) => (
+                <option key={`bef-u-${u.id}`} value={u.id}>
+                  {u.fullName} (@{u.username})
+                </option>
+              ))}
+            </select>
+
+            <SignaturePad
+              label={hasAnnealStage ? "TTD / Stempel Result (Before Anneal)" : "TTD / Stempel Result (Before)"}
+              nameValue={beforeResultByName}
+              signValue={beforeResultSign}
+              onNameChange={setBeforeResultByName}
+              onSignChange={setBeforeResultSign}
+              compact
+            />
+          </div>
+
+          {/* AFTER STAGE */}
+          <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/30 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="rounded-md bg-emerald-700 px-2.5 py-0.5 text-xs font-extrabold text-white">
+                {hasAnnealStage ? "AFTER ANNEAL" : "AFTER"}
+              </span>
+              {currentUser && (
+                <button
+                  type="button"
+                  onClick={() => applyCurrentUserToStage("after")}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50"
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Pakai Profil Login ({currentUser.username})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { val: "", label: "Kosong / Auto" },
+                { val: "OK", label: "OK / PASSED" },
+                { val: "NG", label: "NG / HOLD" },
+              ].map((opt) => (
+                <button
+                  key={`aft-${opt.val || "auto"}`}
+                  type="button"
+                  onClick={() => setAfterResultStatus(opt.val)}
+                  className={`rounded-lg border py-1.5 text-[11px] font-extrabold transition ${
+                    afterResultStatus === opt.val
+                      ? opt.val === "NG"
+                        ? "border-red-600 bg-red-600 text-white"
+                        : opt.val === "OK"
+                          ? "border-emerald-700 bg-emerald-700 text-white"
+                          : "border-slate-800 bg-slate-800 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              defaultValue=""
+              onChange={(e) =>
+                handleSelectApprover(e.target.value, setAfterResultByName, setAfterResultSign)
+              }
+              className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+            >
+              <option value="">-- Pilih User/Stempel After (Master) --</option>
+              {masters.approvers.map((u) => (
+                <option key={`aft-u-${u.id}`} value={u.id}>
+                  {u.fullName} (@{u.username})
+                </option>
+              ))}
+            </select>
+
+            <SignaturePad
+              label={hasAnnealStage ? "TTD / Stempel Result (After Anneal)" : "TTD / Stempel Result (After)"}
+              nameValue={afterResultByName}
+              signValue={afterResultSign}
+              onNameChange={setAfterResultByName}
+              onSignChange={setAfterResultSign}
+              compact
+            />
+          </div>
+        </div>
+      </section>
+
       {/* CARD 7: REMARK & APPROVER DROPDOWNS + DIGITAL SIGNATURES */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex items-center gap-2">
           <PenTool className="h-5 w-5 text-blue-600" />
           <h2 className="text-base font-bold text-slate-900">
-            6. Catatan (Remark) &amp; Approval (Master User + Digital Signature)
+            8. Catatan (Remark) &amp; Approval (Master User + Digital Signature)
           </h2>
         </div>
 
@@ -1522,7 +1883,7 @@ export default function InspectionInputForm({
           className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg hover:bg-blue-700 active:scale-[0.99] disabled:opacity-60 sm:w-auto"
         >
           <Save className="h-5 w-5" />
-          {saving ? "Menyimpan Record..." : "Simpan & Buka Report A4 Landscape"}
+          {saving ? "Menyimpan Record..." : "Simpan & Buka Report A4 Portrait"}
         </button>
       </div>
     </form>

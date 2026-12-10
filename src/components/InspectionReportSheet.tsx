@@ -43,14 +43,73 @@ function isCompressedColumn(item: MeasurementItemDTO | null): boolean {
 function getColumnWeight(item: MeasurementItemDTO | null): number {
   if (!item) return 0.65;
   const norm = item.itemLabel.replace(/\s+/g, "").toLowerCase();
-  if (norm.startsWith("5(") || norm.includes("go") || norm.includes("stop")) return 0.72;
-  if (norm.startsWith("4(")) return 0.82;
+  if (norm.startsWith("5(") || norm.includes("go") || norm.includes("stop")) return 0.76;
+  if (norm.startsWith("4(")) return 0.88;
   return 1.0;
 }
 
 function formatTimeColon(val: string | null | undefined): string {
   if (!val) return "";
   return val.trim().replace(/^(\d{1,2})\.(\d{2})$/, "$1:$2");
+}
+
+function ResultStageCell({
+  stageLabel,
+  status,
+  signUrl,
+  byName,
+  inspectionDate,
+  fallbackStatus,
+  showFallbackStamp,
+}: {
+  stageLabel: string;
+  status?: string | null;
+  signUrl?: string | null;
+  byName?: string | null;
+  inspectionDate: string;
+  fallbackStatus: string;
+  showFallbackStamp: boolean;
+}) {
+  const effectiveStatus = status || (showFallbackStamp ? fallbackStatus : "");
+  const isOK = effectiveStatus === "OK";
+  const isNG = effectiveStatus === "NG";
+  const hasAny = Boolean(effectiveStatus || signUrl || byName);
+
+  return (
+    <div className="flex h-full flex-col items-center justify-between gap-0.5 px-0.5 py-0.5">
+      <div className="w-full border-b border-dotted border-slate-400 pb-[1px] text-center text-[5.4px] font-extrabold tracking-wide text-slate-700">
+        {stageLabel}
+      </div>
+      <div className="flex min-h-[34px] w-full flex-1 flex-col items-center justify-center gap-0.5">
+        {signUrl && (
+          <img
+            src={signUrl}
+            alt={`Sign ${stageLabel}`}
+            className="mx-auto max-h-[22px] max-w-full object-contain"
+          />
+        )}
+        {effectiveStatus ? (
+          <div
+            className={`qa-stamp ${
+              isOK ? "qa-stamp-ok" : isNG ? "qa-stamp-ng" : "qa-stamp-pending"
+            }`}
+          >
+            <span className="text-[7px] font-black tracking-wider">
+              {isOK ? "OK / PASS" : isNG ? "NG / HOLD" : "PENDING"}
+            </span>
+            <span className="border-t border-current/40 pt-[0.5px] text-[4.4px] font-bold">
+              {inspectionDate}
+              {byName ? ` • ${byName}` : ""}
+            </span>
+          </div>
+        ) : hasAny && byName ? (
+          <span className="text-[5.5px] font-bold text-slate-800">{byName}</span>
+        ) : (
+          <span className="text-[5.2px] italic text-slate-300">—</span>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function InspectionReportSheet({ record, part }: InspectionReportSheetProps) {
@@ -61,12 +120,21 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
   const cavityLabels = getCavityLabels(part.cavityLabels, activeCavityCount);
   const measurementBlocks = groupMeasurementBlocks(part.measurementItems);
   const isDense = measurementBlocks.length > 2 || activeCavityCount > 4;
+  const hasAnnealStage = measurementBlocks.some((b) =>
+    b.blockName.toUpperCase().includes("ANNEAL")
+  );
 
   const activeModelCustomer = record.modelCustomer || part.modelCustomer;
   const activeMoldNo = record.moldNo || part.moldNo;
   const activeGradeMaterial = record.gradeMaterial || part.gradeMaterial;
 
-  const revRowsCount = Math.max(3, part.revisions.length);
+  // Manual Revision History from record overrides Master Part revisions when present
+  const effectiveRevisions =
+    record.revisionEntries && record.revisionEntries.length > 0
+      ? record.revisionEntries
+      : part.revisions;
+  const revRowsCount = Math.max(3, effectiveRevisions.length);
+
   const logoSrc = part.logoUrl || "/images/templates/company-logo-kepi.png";
 
   const engPreparedName = record.engPreparedName ?? part.engPreparedName ?? "";
@@ -76,15 +144,12 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
   const engApprovedName = record.engApprovedName ?? part.engApprovedName ?? "";
   const engApprovedSign = record.engApprovedSign ?? part.engApprovedSign ?? null;
 
-  const isOK = record.overallResult === "OK";
-  const isNG = record.overallResult === "NG";
-
-  // Automatically compute exact print zoom so even complex 4-6 block templates fit 100% on 1 A4 Portrait page (288mm ≈ 1084px)
+  // Automatically compute exact print zoom so EVERY part fills 1 full A4 Portrait page (291mm, margin 3mm) cleanly
   useLayoutEffect(() => {
     const computeZoom = () => {
       const el = sheetRef.current;
       if (!el) return;
-      const targetHeightPx = 1078; // 285mm safety fit inside 289mm printable A4 Portrait height
+      const targetHeightPx = 1094; // ~289.5mm at 96dpi (safely inside 291mm printable A4 Portrait height)
       const naturalHeight = el.scrollHeight;
       if (naturalHeight > targetHeightPx) {
         setPrintZoom(Math.max(0.42, Number((targetHeightPx / naturalHeight).toFixed(3))));
@@ -99,7 +164,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
       window.removeEventListener("beforeprint", computeZoom);
       window.removeEventListener("resize", computeZoom);
     };
-  }, [measurementBlocks.length, activeCavityCount, part.id]);
+  }, [measurementBlocks.length, activeCavityCount, effectiveRevisions.length, part.id]);
 
   return (
     <div
@@ -111,10 +176,10 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
       <table className="w-full table-fixed">
         <colgroup>
           <col style={{ width: "16%" }} />
-          <col style={{ width: "57%" }} />
-          <col style={{ width: "11.5%" }} />
+          <col style={{ width: "55%" }} />
+          <col style={{ width: "12.5%" }} />
           <col style={{ width: "1.5%" }} />
-          <col style={{ width: "14%" }} />
+          <col style={{ width: "15%" }} />
         </colgroup>
         <tbody>
           <tr>
@@ -122,30 +187,30 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
               <img
                 src={logoSrc}
                 alt="Company Logo"
-                className="mx-auto max-h-[34px] max-w-full object-contain"
+                className="mx-auto max-h-[36px] max-w-full object-contain"
               />
             </td>
             <td rowSpan={3} className="ir-thick-bottom ir-thick-right border-t-0 text-center">
-              <div className="text-[15px] font-black tracking-[0.14em] text-black sm:text-[18px]">
+              <div className="text-[16px] font-black tracking-[0.14em] text-black sm:text-[19px]">
                 INSPECTION RECORD
               </div>
             </td>
-            <td className="border-t-0 text-[6.6px] font-semibold">Register No.</td>
-            <td className="border-t-0 text-center text-[6.6px]">:</td>
+            <td className="border-t-0 text-[6.8px] font-semibold">Register No.</td>
+            <td className="border-t-0 text-center text-[6.8px]">:</td>
             <td className="border-t-0 border-r-0 text-center font-mono text-[7px] font-bold">
               {part.registerNo}
             </td>
           </tr>
           <tr>
-            <td className="text-[6.6px] font-semibold">Revision No.</td>
-            <td className="text-center text-[6.6px]">:</td>
+            <td className="text-[6.8px] font-semibold">Revision No.</td>
+            <td className="text-center text-[6.8px]">:</td>
             <td className="border-r-0 text-center font-mono text-[7px] font-bold">
               {part.revisionNo}
             </td>
           </tr>
           <tr>
-            <td className="ir-thick-bottom text-[6.6px] font-semibold">Effective Date</td>
-            <td className="ir-thick-bottom text-center text-[6.6px]">:</td>
+            <td className="ir-thick-bottom text-[6.8px] font-semibold">Effective Date</td>
+            <td className="ir-thick-bottom text-center text-[6.8px]">:</td>
             <td className="ir-thick-bottom border-r-0 text-center text-[7px] font-bold">
               {part.effectiveDate}
             </td>
@@ -156,9 +221,9 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
       {/* ==================== 2. BLOK INFORMASI PART + CHECKED/APPROVED (R4-R7) ==================== */}
       <table className="w-full table-fixed">
         <colgroup>
-          <col style={{ width: "11%" }} />
-          <col style={{ width: "19.5%" }} />
-          <col style={{ width: "12%" }} />
+          <col style={{ width: "10.5%" }} />
+          <col style={{ width: "20.5%" }} />
+          <col style={{ width: "11.5%" }} />
           <col style={{ width: "16.5%" }} />
           <col style={{ width: "9.5%" }} />
           <col style={{ width: "11.5%" }} />
@@ -168,11 +233,11 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
         <tbody className="text-[6.6px]">
           <tr>
             <td className="border-t-0 border-l-0 font-semibold">Part Name</td>
-            <td className="ir-thick-right border-t-0 truncate font-bold">{part.partName}</td>
+            <td className="ir-thick-right border-t-0 font-bold">{part.partName}</td>
             <td className="border-t-0 font-semibold">Model/Customer</td>
-            <td className="ir-thick-right border-t-0 truncate font-semibold">{activeModelCustomer}</td>
+            <td className="ir-thick-right border-t-0 font-semibold">{activeModelCustomer}</td>
             <td className="border-t-0 font-semibold">Mold No.</td>
-            <td className="ir-thick-right border-t-0 truncate font-mono font-bold">{activeMoldNo}</td>
+            <td className="ir-thick-right border-t-0 font-mono font-bold">{activeMoldNo}</td>
             <td className="ir-thick-right border-t-0 text-center text-[6.4px] font-bold">
               Checked by
             </td>
@@ -182,33 +247,33 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
           </tr>
           <tr>
             <td className="border-l-0 font-semibold">Part No.</td>
-            <td className="ir-thick-right truncate font-mono font-bold">{part.partNo}</td>
+            <td className="ir-thick-right font-mono font-bold">{part.partNo}</td>
             <td className="font-semibold">Production Date</td>
             <td className="ir-thick-right">{record.productionDate}</td>
             <td className="font-semibold">Machine No.</td>
             <td className="ir-thick-right font-mono font-semibold">{record.machineNo}</td>
-            <td rowSpan={2} className="ir-thick-right h-[22px] p-0.5 text-center align-middle">
+            <td rowSpan={2} className="ir-thick-right h-[24px] p-0.5 text-center align-middle">
               {record.checkedBySign ? (
                 <img
                   src={record.checkedBySign}
                   alt="Checked sign"
-                  className="mx-auto max-h-[20px] max-w-full object-contain"
+                  className="mx-auto max-h-[22px] max-w-full object-contain"
                 />
               ) : null}
             </td>
-            <td rowSpan={2} className="h-[22px] border-r-0 p-0.5 text-center align-middle">
+            <td rowSpan={2} className="h-[24px] border-r-0 p-0.5 text-center align-middle">
               {record.approvedBySign ? (
                 <img
                   src={record.approvedBySign}
                   alt="Approved sign"
-                  className="mx-auto max-h-[20px] max-w-full object-contain"
+                  className="mx-auto max-h-[22px] max-w-full object-contain"
                 />
               ) : null}
             </td>
           </tr>
           <tr>
             <td className="border-l-0 font-semibold">Grade Material</td>
-            <td className="ir-thick-right truncate">{activeGradeMaterial}</td>
+            <td className="ir-thick-right">{activeGradeMaterial}</td>
             <td className="font-semibold">Inspection date</td>
             <td className="ir-thick-right">{record.inspectionDate}</td>
             <td className="font-semibold">Cavity</td>
@@ -223,20 +288,20 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
             </td>
             <td className="ir-thick-bottom font-semibold">Shift</td>
             <td className="ir-thick-bottom ir-thick-right">{record.shift}</td>
-            <td className="ir-thick-bottom ir-thick-right truncate text-center text-[6px] font-semibold">
+            <td className="ir-thick-bottom ir-thick-right text-center text-[6px] font-semibold">
               {record.checkedByName || ""}
             </td>
-            <td className="ir-thick-bottom border-r-0 truncate text-center text-[6px] font-semibold">
+            <td className="ir-thick-bottom border-r-0 text-center text-[6px] font-semibold">
               {record.approvedByName || ""}
             </td>
           </tr>
         </tbody>
       </table>
 
-      {/* ==================== 3 & 4. MIDDLE SPLIT (A4 PORTRAIT 58% LEFT / 42% RIGHT) ==================== */}
-      <div className="flex w-full border-b-[1.2px] border-black">
-        {/* LEFT (58%): Check Point Technical Drawing + Sample As + Env & Digital Stamp */}
-        <div className="flex w-[58%] flex-col border-r-[1.2px] border-black">
+      {/* ==================== 3 & 4. MIDDLE SPLIT (flex-1 FILLS FULL A4 PORTRAIT HEIGHT) ==================== */}
+      <div className="flex w-full flex-1 border-b-[1.2px] border-black">
+        {/* LEFT (57%): Check Point Technical Drawing + Sample As + Env & BEFORE/AFTER Stamp */}
+        <div className="flex w-[57%] flex-col border-r-[1.2px] border-black">
           <div className="flex items-start justify-between px-1.5 pt-1">
             <span className="text-[7.5px] font-bold">Check point</span>
             <div className="flex items-start gap-1.5 border border-dotted border-black px-1.5 py-0.5">
@@ -249,21 +314,21 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
             </div>
           </div>
 
-          <div className="flex flex-1 flex-col items-center justify-center gap-1 px-1.5 py-1">
+          <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-2 py-1.5">
             {part.drawingUrl ? (
               <img
                 src={part.drawingUrl}
                 alt={`Check point drawing ${part.partName}`}
                 className={`w-full object-contain ${
                   isDense
-                    ? "max-h-[135px]"
+                    ? "max-h-[145px]"
                     : part.specDrawingUrl
-                      ? "max-h-[145px]"
-                      : "max-h-[215px]"
+                      ? "max-h-[195px]"
+                      : "max-h-[290px]"
                 }`}
               />
             ) : (
-              <div className="py-8 text-[8px] italic text-slate-400">
+              <div className="py-10 text-[8px] italic text-slate-400">
                 (No Check Point Drawing Uploaded)
               </div>
             )}
@@ -273,19 +338,20 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                 <img
                   src={part.specDrawingUrl}
                   alt={`Gear spec ${part.partName}`}
-                  className={`max-w-[88%] object-contain ${isDense ? "max-h-[68px]" : "max-h-[85px]"}`}
+                  className={`max-w-[90%] object-contain ${isDense ? "max-h-[72px]" : "max-h-[115px]"}`}
                 />
               </div>
             )}
           </div>
 
-          {/* 3-Row Stacked Env Block + Inspected by + Official QA-QC Digital Stamp */}
-          <table className="w-full table-fixed border-t-[1.1px] border-black text-[6.6px]">
+          {/* 3-Row Stacked Env Block + Inspected by + Result (BEFORE & AFTER Digital Signature/Stamp) */}
+          <table className="w-full table-fixed border-t-[1.1px] border-black text-[6.4px]">
             <colgroup>
-              <col style={{ width: "20%" }} />
-              <col style={{ width: "14%" }} />
-              <col style={{ width: "29%" }} />
-              <col style={{ width: "37%" }} />
+              <col style={{ width: "17%" }} />
+              <col style={{ width: "12%" }} />
+              <col style={{ width: "21%" }} />
+              <col style={{ width: "25%" }} />
+              <col style={{ width: "25%" }} />
             </colgroup>
             <tbody>
               <tr>
@@ -294,47 +360,49 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                   {record.temperature}
                 </td>
                 <td rowSpan={3} className="ir-thick-right border-t-0 border-b-0 align-top">
-                  <div className="text-[6.2px] font-semibold">Inspected by :</div>
-                  <div className="flex h-[28px] items-center justify-center gap-1">
+                  <div className="text-[6px] font-semibold">Inspected by :</div>
+                  <div className="flex min-h-[38px] flex-col items-center justify-center gap-0.5 py-0.5">
                     {record.inspectedBySign && (
                       <img
                         src={record.inspectedBySign}
                         alt="Inspector sign"
-                        className="max-h-[24px] object-contain"
+                        className="max-h-[24px] max-w-full object-contain"
                       />
                     )}
-                    <span className="truncate text-[6.8px] font-bold">
+                    <span className="text-center text-[6.4px] font-bold">
                       {record.inspectedByName || ""}
                     </span>
                   </div>
                 </td>
-                <td rowSpan={3} className="border-t-0 border-r-0 border-b-0 align-top">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[6.2px] font-semibold">Result :</span>
-                    <span className="text-[5.2px] font-semibold text-slate-400">AUTO-STAMP</span>
-                  </div>
-                  <div className="flex min-h-[28px] items-center justify-center py-0.5">
-                    <div
-                      className={`qa-stamp ${
-                        isOK ? "qa-stamp-ok" : isNG ? "qa-stamp-ng" : "qa-stamp-pending"
-                      }`}
-                    >
-                      <span className="text-[4.8px] font-bold tracking-widest">
-                        {isOK ? "QA-QC INJECTION" : isNG ? "QUALITY HOLD" : "QA-QC STATUS"}
-                      </span>
-                      <span className="text-[8.5px] font-black tracking-wider">
-                        {isOK ? "OK / PASSED" : isNG ? "NG / HOLD" : "PENDING"}
-                      </span>
-                      <span className="border-t border-current/40 pt-[0.5px] text-[4.8px] font-bold">
-                        {record.inspectionDate} • {record.inspectedByName || "INSPECTOR"}
-                      </span>
-                    </div>
-                  </div>
+                <td colSpan={2} className="border-t-0 border-r-0 bg-slate-50 py-0.5 text-center text-[6px] font-bold">
+                  Result : ({hasAnnealStage ? "BEFORE / AFTER ANNEAL" : "BEFORE / AFTER"})
                 </td>
               </tr>
               <tr>
                 <td className="border-l-0 font-semibold">Humidity</td>
                 <td className="ir-thick-right text-center font-semibold">{record.humidity}</td>
+                <td rowSpan={2} className="border-b-0 p-0 align-top">
+                  <ResultStageCell
+                    stageLabel={hasAnnealStage ? "BEFORE ANNEAL" : "BEFORE"}
+                    status={record.beforeResultStatus}
+                    signUrl={record.beforeResultSign}
+                    byName={record.beforeResultByName || record.inspectedByName}
+                    inspectionDate={record.inspectionDate}
+                    fallbackStatus={record.overallResult}
+                    showFallbackStamp={true}
+                  />
+                </td>
+                <td rowSpan={2} className="border-r-0 border-b-0 p-0 align-top">
+                  <ResultStageCell
+                    stageLabel={hasAnnealStage ? "AFTER ANNEAL" : "AFTER"}
+                    status={record.afterResultStatus}
+                    signUrl={record.afterResultSign}
+                    byName={record.afterResultByName}
+                    inspectionDate={record.inspectionDate}
+                    fallbackStatus={record.overallResult}
+                    showFallbackStamp={false}
+                  />
+                </td>
               </tr>
               <tr>
                 <td className="border-b-0 border-l-0 font-semibold">Sampling Time</td>
@@ -346,8 +414,8 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
           </table>
         </div>
 
-        {/* RIGHT (42%): 4 Stacked Tight Tables */}
-        <div className="flex w-[42%] flex-col justify-between text-[6px]">
+        {/* RIGHT (43%): 4 Stacked Tight Tables — ALL cells wrap cleanly without text clipping */}
+        <div className="flex w-[43%] flex-col justify-between text-[6px]">
           {/* APPEARANCE CHECK */}
           <table className="w-full table-fixed">
             <colgroup>
@@ -382,8 +450,8 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                 return (
                   <tr key={key}>
                     <td className="border-l-0 text-center">{app.itemNo}</td>
-                    <td className="truncate">{app.item}</td>
-                    <td className="truncate text-center">{app.limit}</td>
+                    <td className="leading-[1.08]">{app.item}</td>
+                    <td className="text-center leading-[1.08]">{app.limit}</td>
                     <td className="text-center">
                       <span
                         className={
@@ -414,7 +482,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                   <td className="border-l-0 text-center font-bold">
                     {part.appearanceItems.length + 1}
                   </td>
-                  <td className="truncate font-semibold">Appearence (Other)</td>
+                  <td className="font-semibold">Appearence (Other)</td>
                   <td className="text-center font-semibold">Base ACS</td>
                   <td className="text-center">
                     <span
@@ -447,8 +515,8 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
           <table className="w-full table-fixed">
             <colgroup>
               <col style={{ width: "8%" }} />
-              <col style={{ width: "34%" }} />
-              <col style={{ width: "32%" }} />
+              <col style={{ width: "33%" }} />
+              <col style={{ width: "33%" }} />
               <col style={{ width: "13%" }} />
               <col style={{ width: "13%" }} />
             </colgroup>
@@ -477,8 +545,8 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                 return (
                   <tr key={key}>
                     <td className="border-l-0 text-center">{mat.itemNo}</td>
-                    <td className="truncate">{mat.item}</td>
-                    <td className="truncate">{mat.specification}</td>
+                    <td className="leading-[1.08]">{mat.item}</td>
+                    <td className="leading-[1.08]">{mat.specification}</td>
                     <td className="text-center">
                       <span
                         className={
@@ -509,7 +577,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                 <td colSpan={2} className="font-semibold">
                   Material (Resin) Lot No:
                 </td>
-                <td colSpan={2} className="border-r-0 truncate text-center font-mono text-[5.8px] font-bold">
+                <td colSpan={2} className="border-r-0 text-center font-mono text-[5.8px] font-bold">
                   {record.materialLotNo || ""}
                 </td>
               </tr>
@@ -529,13 +597,13 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
             </tbody>
           </table>
 
-          {/* REVISION */}
+          {/* REVISION (Renders Manual Revision History or Master Part default) */}
           <table className="w-full table-fixed">
             <colgroup>
-              <col style={{ width: "9%" }} />
+              <col style={{ width: "10%" }} />
               <col style={{ width: "22%" }} />
-              <col style={{ width: "56%" }} />
-              <col style={{ width: "13%" }} />
+              <col style={{ width: "52%" }} />
+              <col style={{ width: "16%" }} />
             </colgroup>
             <thead>
               <tr>
@@ -555,12 +623,12 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
             </thead>
             <tbody>
               {Array.from({ length: revRowsCount }, (_, idx) => {
-                const rev = part.revisions[idx];
+                const rev = effectiveRevisions[idx];
                 return (
-                  <tr key={`rev-${idx}`} className="h-[10px]">
-                    <td className="border-l-0 text-center">{rev?.revNo ?? ""}</td>
+                  <tr key={`rev-${idx}`} className="min-h-[12px]">
+                    <td className="border-l-0 text-center font-mono">{rev?.revNo ?? ""}</td>
                     <td className="text-center">{rev?.revDate ?? ""}</td>
-                    <td className="truncate">{rev?.description ?? ""}</td>
+                    <td className="leading-[1.08]">{rev?.description ?? ""}</td>
                     <td className="border-r-0 text-center">{rev?.by ?? ""}</td>
                   </tr>
                 );
@@ -568,15 +636,15 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
             </tbody>
           </table>
 
-          {/* REMARK */}
-          <div className="min-h-[26px] flex-1 border-t border-dotted border-black px-1 py-0.5 text-[6px]">
+          {/* REMARK (flex-1 stretches neatly to fill remaining height of right column) */}
+          <div className="min-h-[34px] flex-1 border-t border-dotted border-black px-1.5 py-1 text-[6px] leading-[1.15]">
             <span className="font-bold">REMARK: </span>
             <span>{record.remark || ""}</span>
           </div>
         </div>
       </div>
 
-      {/* ==================== 5. TABEL PENGUKURAN BAWAH (1-FRAME PORTRAIT FIT) ==================== */}
+      {/* ==================== 5. TABEL PENGUKURAN BAWAH (1-FRAME PORTRAIT FIT, NO CLIPPING) ==================== */}
       {measurementBlocks.map((block, bIdx) => {
         const displayColCount = Math.max(8, block.items.length);
         const paddedItems: (MeasurementItemDTO | null)[] = Array.from(
@@ -590,7 +658,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
         return (
           <table
             key={`mblock-${block.blockOrder}-${bIdx}`}
-            className="ir-meas-block w-full table-fixed text-[5.8px]"
+            className="ir-meas-block w-full table-fixed text-[5.9px]"
           >
             <colgroup>
               <col style={{ width: "3.2%" }} />
@@ -623,16 +691,16 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                   return (
                     <td
                       key={`hdr-${bIdx}-${idx}`}
-                      className={`border-t-0 text-center font-bold break-words ${
+                      className={`border-t-0 text-center font-bold ${
                         ultraCompact
                           ? "px-[1px] text-[4.8px]"
                           : compact
-                            ? "px-0.5 text-[5.2px]"
+                            ? "px-0.5 text-[5.3px]"
                             : "text-[6.2px]"
                       } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
                     >
                       {m ? (
-                        <div className="inline-flex items-center justify-center gap-0.5">
+                        <div className="inline-flex flex-wrap items-center justify-center gap-0.5">
                           {m.symbol === "STAR" && (
                             <img
                               src="/images/templates/symbol-star-critical.png"
@@ -657,7 +725,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                 })}
               </tr>
 
-              <tr className="h-[19px]">
+              <tr>
                 <td colSpan={4} className="ir-thick-right border-l-0 text-center font-bold">
                   Basic
                 </td>
@@ -671,24 +739,24 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                   return (
                     <td
                       key={`basic-${bIdx}-${idx}`}
-                      className={`text-center leading-[1.02] ${
+                      className={`text-center leading-[1.06] ${
                         ultraCompact
                           ? "px-[1px] py-0.5 text-[4.5px]"
                           : compact
-                            ? "px-0.5 py-0.5 text-[4.9px]"
-                            : "p-0.5 text-[5.8px]"
+                            ? "px-0.5 py-0.5 text-[5px]"
+                            : "p-0.5 text-[5.9px]"
                       } ${isLast ? "border-r-0" : ""}`}
                     >
                       {hasSplitTol ? (
-                        <div className="flex items-center justify-center gap-0.5">
+                        <div className="flex flex-wrap items-center justify-center gap-0.5">
                           <span
                             className={`font-mono font-semibold ${
-                              ultraCompact ? "text-[4.6px]" : compact ? "text-[5px]" : "text-[6px]"
+                              ultraCompact ? "text-[4.6px]" : compact ? "text-[5.1px]" : "text-[6px]"
                             }`}
                           >
                             {m.basic}
                           </span>
-                          <div className="flex flex-col border-l border-dotted border-black pl-0.5 text-[4.2px] leading-none">
+                          <div className="flex flex-col border-l border-dotted border-black pl-0.5 text-[4.4px] leading-none">
                             <span>{m.tolUpper || ""}</span>
                             <span className="border-t border-dotted border-black pt-[1px]">
                               {m.tolLower || ""}
@@ -696,7 +764,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                           </div>
                         </div>
                       ) : (
-                        <span className="block break-words">{m.basic}</span>
+                        <span className="block">{m.basic}</span>
                       )}
                     </td>
                   );
@@ -716,8 +784,8 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                         ultraCompact
                           ? "px-[1px] text-[4.8px]"
                           : compact
-                            ? "px-0.5 text-[5.2px]"
-                            : "text-[6px]"
+                            ? "px-0.5 text-[5.3px]"
+                            : "text-[6.1px]"
                       } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
                     >
                       {m?.toleranceMax ?? ""}
@@ -739,8 +807,8 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                         ultraCompact
                           ? "px-[1px] text-[4.8px]"
                           : compact
-                            ? "px-0.5 text-[5.2px]"
-                            : "text-[6px]"
+                            ? "px-0.5 text-[5.3px]"
+                            : "text-[6.1px]"
                       } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
                     >
                       {m?.toleranceMin ?? ""}
@@ -762,8 +830,8 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                         ultraCompact
                           ? "px-[1px] text-[4.8px]"
                           : compact
-                            ? "px-0.5 text-[5.2px]"
-                            : "text-[6px]"
+                            ? "px-0.5 text-[5.3px]"
+                            : "text-[6.1px]"
                       } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
                     >
                       {m?.instrumentUse ?? ""}
@@ -783,10 +851,10 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                       key={`eq-${bIdx}-${idx}`}
                       className={`ir-thick-bottom text-center font-mono ${
                         ultraCompact
-                          ? "px-[1px] text-[4.4px]"
+                          ? "px-[1px] text-[4.5px]"
                           : compact
-                            ? "px-0.5 text-[4.8px]"
-                            : "text-[5.6px]"
+                            ? "px-0.5 text-[5px]"
+                            : "text-[5.7px]"
                       } ${idx === paddedItems.length - 1 ? "border-r-0" : ""}`}
                     >
                       {m?.equipmentNo ?? ""}
@@ -818,12 +886,12 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                       </td>
                     )}
                     {sIdx === 0 && (
-                      <td rowSpan={2} className="text-center text-[5.6px] font-bold">
+                      <td rowSpan={2} className="text-center text-[5.7px] font-bold">
                         {cavLabel}
                       </td>
                     )}
-                    <td className="text-center text-[5.2px]">n</td>
-                    <td className="ir-thick-right text-center text-[5.2px] font-semibold">
+                    <td className="text-center text-[5.3px]">n</td>
+                    <td className="ir-thick-right text-center text-[5.3px] font-semibold">
                       {sIdx + 1}
                     </td>
 
@@ -848,8 +916,8 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                             ultraCompact
                               ? "px-[1px] text-[4.8px]"
                               : compact
-                                ? "px-0.5 text-[5.2px]"
-                                : "text-[6px]"
+                                ? "px-0.5 text-[5.3px]"
+                                : "text-[6.1px]"
                           } ${isLast ? "border-r-0" : ""} ${
                             code === "X"
                               ? "bg-red-100 font-black text-red-700"
@@ -859,7 +927,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                           }`}
                         >
                           {raw ? (
-                            <span className="inline-flex items-center justify-center gap-0.5">
+                            <span className="inline-flex flex-wrap items-center justify-center gap-0.5">
                               <span>{raw}</span>
                               {code && (
                                 <span
@@ -902,7 +970,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                         ultraCompact
                           ? "px-[1px] text-[5px]"
                           : compact
-                            ? "px-0.5 text-[5.4px]"
+                            ? "px-0.5 text-[5.5px]"
                             : "text-[6.2px]"
                       } ${isLast ? "border-r-0" : ""} ${
                         dec === "NG"
@@ -923,27 +991,27 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
       })}
 
       {/* ==================== 6. FOOTER DOKUMEN ==================== */}
-      <div className="flex w-full items-stretch text-[6.4px]">
-        <div className="flex flex-1 flex-col justify-between px-1.5 py-1">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-0.5 border-b border-dotted border-black pb-0.5 font-semibold">
+      <div className="flex w-full items-stretch text-[6.5px]">
+        <div className="flex flex-1 flex-col justify-between px-2 py-1.5">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-0.5 border-b border-dotted border-black pb-1 font-semibold">
             <span>Doc No : {part.docNo}</span>
             <span>Revision No : {part.docRevisionNo}</span>
             <span>Effective Date : {part.docEffectiveDate}</span>
           </div>
-          <div className="pt-0.5 text-[6.4px]">
+          <div className="pt-1 text-[6.5px]">
             <span className="font-bold">Legend: </span>
             <span>&quot;D&quot;: limit of spec &nbsp; &quot;O&quot;: between of spec &nbsp; </span>
             <span className="font-semibold text-red-700">&quot;X&quot;:out of spec</span>
           </div>
         </div>
 
-        <div className="w-[32%] border-l-[1.2px] border-black">
+        <div className="w-[33%] border-l-[1.2px] border-black">
           <table className="h-full w-full table-fixed">
             <thead>
               <tr>
                 <th
                   colSpan={3}
-                  className="ir-thick-bottom border-t-0 border-r-0 border-l-0 bg-slate-100 py-0.5 text-center text-[6.4px] font-bold"
+                  className="ir-thick-bottom border-t-0 border-r-0 border-l-0 bg-slate-100 py-0.5 text-center text-[6.5px] font-bold"
                 >
                   Engineering Department
                 </th>
@@ -955,13 +1023,13 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
               </tr>
             </thead>
             <tbody>
-              <tr className="h-[20px]">
+              <tr className="h-[22px]">
                 <td className="border-l-0 p-0.5 text-center">
                   {engPreparedSign ? (
                     <img
                       src={engPreparedSign}
                       alt="Eng Prepared"
-                      className="mx-auto max-h-[18px] object-contain"
+                      className="mx-auto max-h-[20px] object-contain"
                     />
                   ) : null}
                 </td>
@@ -970,7 +1038,7 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                     <img
                       src={engCheckedSign}
                       alt="Eng Checked"
-                      className="mx-auto max-h-[18px] object-contain"
+                      className="mx-auto max-h-[20px] object-contain"
                     />
                   ) : null}
                 </td>
@@ -979,12 +1047,12 @@ export default function InspectionReportSheet({ record, part }: InspectionReport
                     <img
                       src={engApprovedSign}
                       alt="Eng Approved"
-                      className="mx-auto max-h-[18px] object-contain"
+                      className="mx-auto max-h-[20px] object-contain"
                     />
                   ) : null}
                 </td>
               </tr>
-              <tr className="h-[11px] text-[5.8px] font-semibold">
+              <tr className="h-[12px] text-[6px] font-semibold">
                 <td className="border-b-0 border-l-0 text-center">{engPreparedName}</td>
                 <td className="border-b-0 text-center">{engCheckedName}</td>
                 <td className="border-r-0 border-b-0 text-center">{engApprovedName}</td>

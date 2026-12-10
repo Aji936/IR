@@ -5,6 +5,7 @@ import {
   ChecklistResultsMap,
   InspectionRecordDTO,
   MeasurementValuesMap,
+  PartRevisionDTO,
   PartTemplateDTO,
 } from "@/lib/types";
 import ReportToolbar from "@/components/ReportToolbar";
@@ -44,6 +45,9 @@ export default async function InspectionReportPage({
   const recordDTO: InspectionRecordDTO = {
     ...record,
     part: partDTO,
+    revisionEntries: record.revisionEntries
+      ? safeJsonParse<PartRevisionDTO[] | null>(record.revisionEntries, null)
+      : null,
     appearanceResults: safeJsonParse<ChecklistResultsMap>(record.appearanceResults, {}),
     materialResults: safeJsonParse<ChecklistResultsMap>(record.materialResults, {}),
     measurementValues: safeJsonParse<MeasurementValuesMap>(record.measurementValues, {}),

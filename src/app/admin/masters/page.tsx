@@ -107,6 +107,7 @@ export default function AdminMastersPage() {
   const [uCanApprove, setUCanApprove] = useState(false);
   const [uStampText, setUStampText] = useState("");
   const [uSignUrl, setUSignUrl] = useState<string | null>(null);
+  const [uIsActive, setUIsActive] = useState(true);
 
   const flash = (msg: string) => {
     setErrorMsg(null);
@@ -141,6 +142,7 @@ export default function AdminMastersPage() {
     setUCanApprove(false);
     setUStampText("");
     setUSignUrl(null);
+    setUIsActive(true);
   };
 
   const loadAll = async () => {
@@ -261,6 +263,7 @@ export default function AdminMastersPage() {
         canApprove: uCanApprove,
         stampText: uStampText,
         signatureUrl: uSignUrl,
+        isActive: uIsActive,
       }),
     });
     const data = await res.json();
@@ -953,15 +956,20 @@ export default function AdminMastersPage() {
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Username *
+                      Username (ID Login) *
                     </label>
                     <input
                       required
                       value={uUsername}
-                      onChange={(e) => setUUsername(e.target.value)}
-                      placeholder="username"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                      onChange={(e) => setUUsername(e.target.value.replace(/\s+/g, ""))}
+                      placeholder="contoh: operator01"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm font-bold text-slate-900 focus:border-blue-500 focus:outline-none"
                     />
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      ID unik untuk masuk aplikasi Web &amp; APK (tanpa spasi)
+                    </p>
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
@@ -1057,6 +1065,16 @@ export default function AdminMastersPage() {
                       Approved by
                     </label>
                   </div>
+                  <div className="mt-2.5 border-t border-slate-200 pt-2">
+                    <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={uIsActive}
+                        onChange={(e) => setUIsActive(e.target.checked)}
+                      />
+                      Akun Aktif (Dapat Login &amp; Muncul di Dropdown Approval)
+                    </label>
+                  </div>
                 </div>
 
                 <SignaturePad
@@ -1090,11 +1108,21 @@ export default function AdminMastersPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {users.map((u) => (
-                      <tr key={u.id}>
+                      <tr key={u.id} className={!u.isActive ? "bg-slate-50/80 opacity-65" : ""}>
                         <td className="py-2.5">
-                          <div className="font-bold text-slate-900">{u.fullName}</div>
-                          <div className="font-mono text-[11px] text-slate-500">
-                            @{u.username} {u.position ? `• ${u.position}` : ""}
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-slate-900">{u.fullName}</span>
+                            {!u.isActive && (
+                              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-slate-600">
+                                NON-AKTIF
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-slate-800">
+                              ID: {u.username}
+                            </span>
+                            {u.position && <span>• {u.position}</span>}
                           </div>
                         </td>
                         <td className="py-2.5">
@@ -1157,6 +1185,7 @@ export default function AdminMastersPage() {
                                 setUCanApprove(u.canApprove);
                                 setUStampText(u.stampText || "");
                                 setUSignUrl(u.signatureUrl || null);
+                                setUIsActive(u.isActive);
                               }}
                               className="rounded border border-slate-200 p-1.5 hover:bg-slate-50"
                             >

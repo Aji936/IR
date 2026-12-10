@@ -38,14 +38,25 @@ export async function POST(req: NextRequest) {
 
     if (!fullName || !username || !password) {
       return NextResponse.json(
-        { error: "Nama lengkap, username, dan password wajib diisi" },
+        { error: "Nama lengkap, username (ID login), dan password wajib diisi" },
         { status: 400 }
       );
     }
 
-    const exists = await prisma.user.findUnique({ where: { username } });
-    if (exists) {
-      return NextResponse.json({ error: "Username sudah digunakan" }, { status: 409 });
+    if (/\s/.test(username)) {
+      return NextResponse.json(
+        { error: "Username (ID login) tidak boleh mengandung spasi" },
+        { status: 400 }
+      );
+    }
+
+    const allUsers = await prisma.user.findMany({ select: { username: true } });
+    const dup = allUsers.some((u) => u.username.toLowerCase() === username.toLowerCase());
+    if (dup) {
+      return NextResponse.json(
+        { error: `Username "${username}" sudah digunakan oleh akun lain` },
+        { status: 409 }
+      );
     }
 
     const created = await prisma.user.create({

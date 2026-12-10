@@ -175,6 +175,13 @@ export interface InspectionRecordDTO {
   samplingTime: string;
   remark: string | null;
   overallResult: "OK" | "NG" | "PENDING" | string;
+  beforeResultStatus?: string | null;
+  beforeResultSign?: string | null;
+  beforeResultByName?: string | null;
+  afterResultStatus?: string | null;
+  afterResultSign?: string | null;
+  afterResultByName?: string | null;
+  revisionEntries?: PartRevisionDTO[] | null;
   inspectedByName: string | null;
   inspectedBySign: string | null;
   checkedByName: string | null;

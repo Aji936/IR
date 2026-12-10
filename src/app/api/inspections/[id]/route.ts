@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { computeOverallResult, safeJsonParse } from "@/lib/autoJudge";
-import { ChecklistResultsMap, MeasurementValuesMap } from "@/lib/types";
+import { ChecklistResultsMap, MeasurementValuesMap, PartRevisionDTO } from "@/lib/types";
 
 export async function GET(
   _req: NextRequest,
@@ -29,6 +29,9 @@ export async function GET(
 
     return NextResponse.json({
       ...record,
+      revisionEntries: record.revisionEntries
+        ? safeJsonParse<PartRevisionDTO[] | null>(record.revisionEntries, null)
+        : null,
       appearanceResults: safeJsonParse<ChecklistResultsMap>(record.appearanceResults, {}),
       materialResults: safeJsonParse<ChecklistResultsMap>(record.materialResults, {}),
       measurementValues: safeJsonParse<MeasurementValuesMap>(record.measurementValues, {}),
@@ -88,6 +91,18 @@ export async function PUT(
         body.baseAcsResult !== undefined ? body.baseAcsResult : existing.baseAcsResult,
     });
 
+    const revisionEntries: PartRevisionDTO[] | null = Array.isArray(body.revisionEntries)
+      ? body.revisionEntries.map((rv: Partial<PartRevisionDTO>, idx: number) => ({
+          sortOrder: idx + 1,
+          revNo: String(rv.revNo ?? "").trim(),
+          revDate: String(rv.revDate ?? "").trim(),
+          description: String(rv.description ?? "").trim(),
+          by: String(rv.by ?? "").trim(),
+        }))
+      : existing.revisionEntries
+        ? safeJsonParse<PartRevisionDTO[] | null>(existing.revisionEntries, null)
+        : null;
+
     const updated = await prisma.inspectionRecord.update({
       where: { id },
       data: {
@@ -115,6 +130,36 @@ export async function PUT(
         samplingTime: body.samplingTime ?? existing.samplingTime,
         remark: body.remark !== undefined ? body.remark : existing.remark,
         overallResult,
+        beforeResultStatus:
+          body.beforeResultStatus !== undefined
+            ? body.beforeResultStatus || null
+            : existing.beforeResultStatus,
+        beforeResultSign:
+          body.beforeResultSign !== undefined
+            ? body.beforeResultSign || null
+            : existing.beforeResultSign,
+        beforeResultByName:
+          body.beforeResultByName !== undefined
+            ? body.beforeResultByName || null
+            : existing.beforeResultByName,
+        afterResultStatus:
+          body.afterResultStatus !== undefined
+            ? body.afterResultStatus || null
+            : existing.afterResultStatus,
+        afterResultSign:
+          body.afterResultSign !== undefined
+            ? body.afterResultSign || null
+            : existing.afterResultSign,
+        afterResultByName:
+          body.afterResultByName !== undefined
+            ? body.afterResultByName || null
+            : existing.afterResultByName,
+        revisionEntries:
+          body.revisionEntries !== undefined
+            ? revisionEntries
+              ? JSON.stringify(revisionEntries)
+              : null
+            : existing.revisionEntries,
         inspectedByName:
           body.inspectedByName !== undefined ? body.inspectedByName : existing.inspectedByName,
         inspectedBySign:
@@ -147,6 +192,7 @@ export async function PUT(
 
     return NextResponse.json({
       ...updated,
+      revisionEntries,
       appearanceResults,
       materialResults,
       measurementValues,

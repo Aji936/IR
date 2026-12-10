@@ -13,9 +13,37 @@ export async function PUT(
     const { id } = await context.params;
     const body = await req.json();
 
+    const fullName = String(body.fullName ?? "").trim();
+    const username = String(body.username ?? "").trim();
+
+    if (!fullName || !username) {
+      return NextResponse.json(
+        { error: "Nama lengkap dan username (ID login) wajib diisi" },
+        { status: 400 }
+      );
+    }
+
+    if (/\s/.test(username)) {
+      return NextResponse.json(
+        { error: "Username (ID login) tidak boleh mengandung spasi" },
+        { status: 400 }
+      );
+    }
+
+    const otherUsers = await prisma.user.findMany({
+      where: { id: { not: id } },
+      select: { username: true },
+    });
+    if (otherUsers.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
+      return NextResponse.json(
+        { error: `Username "${username}" sudah digunakan oleh user lain` },
+        { status: 409 }
+      );
+    }
+
     const data: Record<string, unknown> = {
-      fullName: String(body.fullName ?? "").trim(),
-      username: String(body.username ?? "").trim(),
+      fullName,
+      username,
       role: body.role === "Admin" ? "Admin" : "User",
       position: body.position ? String(body.position).trim() : null,
       canInspect: Boolean(body.canInspect),

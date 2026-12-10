@@ -22,7 +22,7 @@ export default function ReportToolbar({
 }: ReportToolbarProps) {
   return (
     <div className="no-print sticky top-14 z-30 border-b border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
-      <div className="mx-auto flex max-w-[202mm] flex-wrap items-center justify-between gap-3">
+      <div className="mx-auto flex max-w-[204mm] flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <BackButton href={`/folders/${partId}`} label="Back" />
           <div>

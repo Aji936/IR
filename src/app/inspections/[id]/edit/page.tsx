@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Printer } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import BackButton from "@/components/BackButton";
 import InspectionInputForm from "@/components/InspectionInputForm";
 import { safeJsonParse } from "@/lib/autoJudge";
 import {
@@ -84,11 +87,23 @@ export default async function EditInspectionPage({
   };
 
   return (
-    <InspectionInputForm
-      parts={serializedParts}
-      masters={masters}
-      currentUser={currentUser}
-      existingRecord={serializedRecord}
-    />
+    <div>
+      <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-3 pt-4 sm:px-4">
+        <BackButton href={`/folders/${record.partId}`} label="Back ke Folder" />
+        <Link
+          href={`/inspections/${record.id}`}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100"
+        >
+          <Printer className="h-3.5 w-3.5" />
+          Preview Report Portrait
+        </Link>
+      </div>
+      <InspectionInputForm
+        parts={serializedParts}
+        masters={masters}
+        currentUser={currentUser}
+        existingRecord={serializedRecord}
+      />
+    </div>
   );
 }

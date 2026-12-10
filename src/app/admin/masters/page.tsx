@@ -32,6 +32,7 @@ import {
   PartTemplateDTO,
   UserDTO,
 } from "@/lib/types";
+import BackButton from "@/components/BackButton";
 import SignaturePad from "@/components/SignaturePad";
 
 type TabKey =
@@ -288,14 +289,17 @@ export default function AdminMastersPage() {
     <div className="mx-auto max-w-7xl space-y-5 px-4 py-6">
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Database className="h-6 w-6 text-blue-600" />
-            <h1 className="text-2xl font-bold text-slate-900">Kelola Master Data (Admin)</h1>
+        <div className="flex items-start gap-3">
+          <BackButton href="/" label="Back" className="mt-0.5" />
+          <div>
+            <div className="flex items-center gap-2">
+              <Database className="h-6 w-6 text-blue-600" />
+              <h1 className="text-2xl font-bold text-slate-900">Kelola Master Data (Admin)</h1>
+            </div>
+            <p className="mt-0.5 text-sm text-slate-500">
+              Atur Master Part (17+ item), Material, Customer, Mold, Grade, Mesin, serta User &amp; Approver.
+            </p>
           </div>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Atur Master Part (17+ item), Material, Customer, Mold, Grade, Mesin, serta User &amp; Approver.
-          </p>
         </div>
 
         <Link

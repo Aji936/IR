@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ArrowLeft, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import BackButton from "@/components/BackButton";
 import InspectionInputForm from "@/components/InspectionInputForm";
 import PartFolderBrowser, { PartFolderSummary } from "@/components/PartFolderBrowser";
 import { MasterBundleDTO, PartTemplateDTO } from "@/lib/types";
@@ -55,7 +56,10 @@ export default async function InspectPage({
     }));
 
     return (
-      <div className="mx-auto max-w-7xl px-4 py-6">
+      <div className="mx-auto max-w-7xl space-y-4 px-4 py-5">
+        <div>
+          <BackButton href="/" label="Back" />
+        </div>
         <PartFolderBrowser
           folders={folders}
           mode="input"
@@ -123,22 +127,17 @@ export default async function InspectPage({
   return (
     <div>
       <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-3 pt-4 sm:px-4">
+        <BackButton
+          href={activePart ? `/folders/${activePart.id}` : "/inspect"}
+          label={activePart ? "Back ke Folder" : "Back"}
+        />
         <Link
           href="/inspect"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50"
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 shadow-sm hover:bg-amber-100"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <FolderOpen className="h-3.5 w-3.5 text-amber-600" />
           Semua Folder Master
         </Link>
-        {activePart && (
-          <Link
-            href={`/folders/${activePart.id}`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 shadow-sm hover:bg-amber-100"
-          >
-            <FolderOpen className="h-3.5 w-3.5 text-amber-600" />
-            Lihat Arsip Folder: {activePart.partName}
-          </Link>
-        )}
       </div>
 
       <InspectionInputForm

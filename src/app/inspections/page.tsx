@@ -15,6 +15,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import BackButton from "@/components/BackButton";
 import PartFolderBrowser, { PartFolderSummary } from "@/components/PartFolderBrowser";
 
 interface InspectionListItem {
@@ -133,7 +134,9 @@ export default function InspectionsHistoryPage() {
     <div className="mx-auto max-w-7xl space-y-5 px-4 py-6">
       {/* View Switcher Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-2xl border border-slate-200 bg-white p-1 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <BackButton href="/" label="Back" />
+          <div className="inline-flex rounded-2xl border border-slate-200 bg-white p-1 shadow-sm">
           <button
             type="button"
             onClick={() => setViewMode("folders")}
@@ -158,6 +161,7 @@ export default function InspectionsHistoryPage() {
             <List className="h-4 w-4" />
             Semua Riwayat ({records.length})
           </button>
+          </div>
         </div>
 
         <Link

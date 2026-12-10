@@ -258,9 +258,10 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
         <div className="flex items-center gap-3">
           <Link
             href="/admin/masters"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-800 shadow-sm transition hover:border-slate-400 hover:bg-slate-50 sm:text-sm"
           >
             <ArrowLeft className="h-4 w-4" />
+            <span>Back</span>
           </Link>
           <div>
             <h1 className="text-xl font-bold text-slate-900">

@@ -2,7 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, Edit3, FolderOpen, Printer } from "lucide-react";
+import { Download, Edit3, FolderOpen, Printer } from "lucide-react";
+import BackButton from "@/components/BackButton";
 
 interface ReportToolbarProps {
   recordId: string;
@@ -23,13 +24,7 @@ export default function ReportToolbar({
     <div className="no-print sticky top-14 z-30 border-b border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
       <div className="mx-auto flex max-w-[202mm] flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link
-            href={`/folders/${partId}`}
-            title="Kembali ke Folder Part"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
+          <BackButton href={`/folders/${partId}`} label="Back" />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm font-bold text-slate-900 sm:text-base">

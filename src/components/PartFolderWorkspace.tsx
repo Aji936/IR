@@ -2,8 +2,8 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import BackButton from "@/components/BackButton";
 import {
-  ArrowLeft,
   Calendar,
   CheckCircle2,
   ClipboardPlus,
@@ -124,15 +124,11 @@ export default function PartFolderWorkspace({
       {/* Breadcrumb Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-          <Link
-            href="/inspections"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Semua Folder Master
-          </Link>
-          <span>/</span>
-          <span className="truncate font-bold text-slate-900">{part.partName}</span>
+          <BackButton href="/inspections" label="Back" />
+          <span className="hidden sm:inline">/</span>
+          <span className="hidden truncate font-bold text-slate-900 sm:inline">
+            Semua Folder Master / {part.partName}
+          </span>
         </div>
 
         <Link

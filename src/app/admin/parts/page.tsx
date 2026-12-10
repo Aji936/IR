@@ -13,6 +13,7 @@ import {
   Layers,
   Ruler,
 } from "lucide-react";
+import BackButton from "@/components/BackButton";
 import { PartTemplateDTO } from "@/lib/types";
 
 export default function AdminPartsPage() {
@@ -76,14 +77,17 @@ export default function AdminPartsPage() {
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div className="flex items-center gap-2">
-            <Database className="h-6 w-6 text-blue-600" />
-            <h1 className="text-2xl font-bold text-slate-900">Master Part &amp; Template Configurator</h1>
+        <div className="flex items-start gap-3">
+          <BackButton href="/admin/masters" label="Back" className="mt-0.5" />
+          <div>
+            <div className="flex items-center gap-2">
+              <Database className="h-6 w-6 text-blue-600" />
+              <h1 className="text-2xl font-bold text-slate-900">Master Part &amp; Template Configurator</h1>
+            </div>
+            <p className="mt-1 text-sm text-slate-500">
+              Kelola 17+ Master Part Injection Molding, gambar check point, spesifikasi material, dan toleransi ukur dinamis.
+            </p>
           </div>
-          <p className="mt-1 text-sm text-slate-500">
-            Kelola 17+ Master Part Injection Molding, gambar check point, spesifikasi material, dan toleransi ukur dinamis.
-          </p>
         </div>
 
         <Link

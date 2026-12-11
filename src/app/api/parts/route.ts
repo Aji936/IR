@@ -141,6 +141,12 @@ export async function POST(req: NextRequest) {
             toleranceMin: String(m.toleranceMin ?? ""),
             instrumentUse: String(m.instrumentUse ?? "DM"),
             equipmentNo: String(m.equipmentNo ?? ""),
+            defaultValues:
+              m.defaultValues !== undefined && m.defaultValues !== null
+                ? typeof m.defaultValues === "string"
+                  ? m.defaultValues
+                  : JSON.stringify(m.defaultValues)
+                : null,
           })),
         },
       },

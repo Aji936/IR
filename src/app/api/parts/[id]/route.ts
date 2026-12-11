@@ -224,6 +224,16 @@ export async function PUT(
               toleranceMin: String(m.toleranceMin ?? ""),
               instrumentUse: String(m.instrumentUse ?? "DM"),
               equipmentNo: String(m.equipmentNo ?? ""),
+              ...(m.defaultValues !== undefined
+                ? {
+                    defaultValues:
+                      m.defaultValues === null
+                        ? null
+                        : typeof m.defaultValues === "string"
+                          ? m.defaultValues
+                          : JSON.stringify(m.defaultValues),
+                  }
+                : {}),
             },
           });
         } else {
@@ -244,6 +254,12 @@ export async function PUT(
               toleranceMin: String(m.toleranceMin ?? ""),
               instrumentUse: String(m.instrumentUse ?? "DM"),
               equipmentNo: String(m.equipmentNo ?? ""),
+              defaultValues:
+                m.defaultValues !== undefined && m.defaultValues !== null
+                  ? typeof m.defaultValues === "string"
+                    ? m.defaultValues
+                    : JSON.stringify(m.defaultValues)
+                  : null,
             },
           });
         }

@@ -15,10 +15,14 @@ export const dynamic = "force-dynamic";
 
 export default async function InspectionReportPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
+  const sp = await searchParams;
+  const pdfMode = sp.pdfMode === "1";
 
   const [record, savedSetting] = await Promise.all([
     prisma.inspectionRecord.findUnique({
@@ -58,15 +62,36 @@ export default async function InspectionReportPage({
     updatedAt: record.updatedAt.toISOString(),
   };
 
-  const initialSetting = savedSetting
+  const baseSetting = savedSetting
     ? sanitizeReportSetting(savedSetting)
     : { ...DEFAULT_REPORT_SETTING };
+
+  const numParam = (k: string): number | undefined => {
+    const raw = sp[k];
+    const str = Array.isArray(raw) ? raw[0] : raw;
+    if (str === undefined || str === "") return undefined;
+    const n = Number(str);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  const initialSetting = sanitizeReportSetting({
+    printScale: numParam("printScale") ?? baseSetting.printScale,
+    marginTop: numParam("marginTop") ?? baseSetting.marginTop,
+    marginBottom: numParam("marginBottom") ?? baseSetting.marginBottom,
+    marginLeft: numParam("marginLeft") ?? baseSetting.marginLeft,
+    marginRight: numParam("marginRight") ?? baseSetting.marginRight,
+    drawingHeightMm: numParam("drawingHeightMm") ?? baseSetting.drawingHeightMm,
+    tableFontSize: numParam("tableFontSize") ?? baseSetting.tableFontSize,
+    rowHeightPx: numParam("rowHeightPx") ?? baseSetting.rowHeightPx,
+    checkedColWidth: numParam("checkedColWidth") ?? baseSetting.checkedColWidth,
+  });
 
   return (
     <ReportPreviewContainer
       record={recordDTO}
       part={partDTO}
       initialSetting={initialSetting}
+      pdfMode={pdfMode}
     />
   );
 }

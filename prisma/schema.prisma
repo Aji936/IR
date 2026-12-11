@@ -156,6 +156,7 @@ model MeasurementItem {
   toleranceMin  String
   instrumentUse String
   equipmentNo   String
+  defaultValues String?      // JSON: { "1": { "n1": "...", "n2": "..." }, ... }
   part          PartTemplate @relation(fields: [partId], references: [id], onDelete: Cascade)
 }
 

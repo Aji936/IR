@@ -73,3 +73,50 @@ export async function verifySessionToken(token: string | undefined | null): Prom
     return null;
   }
 }
+
+interface PrintTokenPayload {
+  recordId: string;
+  exp: number;
+}
+
+export async function signPrintToken(recordId: string): Promise<string> {
+  const payload: PrintTokenPayload = {
+    recordId,
+    exp: Date.now() + 90_000,
+  };
+  const enc = new TextEncoder();
+  const dataB64 = toBase64Url(enc.encode(JSON.stringify(payload)));
+  const key = await getHmacKey();
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`print:${dataB64}`));
+  const sigB64 = toBase64Url(new Uint8Array(sig));
+  return `${dataB64}.${sigB64}`;
+}
+
+export async function verifyPrintToken(
+  token: string | undefined | null,
+  expectedRecordId: string
+): Promise<boolean> {
+  if (!token || !token.includes(".")) return false;
+  try {
+    const [dataB64, sigB64] = token.split(".");
+    if (!dataB64 || !sigB64) return false;
+    const enc = new TextEncoder();
+    const key = await getHmacKey();
+    const sigBytes = fromBase64Url(sigB64);
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      sigBytes.buffer as ArrayBuffer,
+      enc.encode(`print:${dataB64}`)
+    );
+    if (!valid) return false;
+
+    const jsonStr = new TextDecoder().decode(fromBase64Url(dataB64));
+    const parsed = JSON.parse(jsonStr) as PrintTokenPayload;
+    if (parsed.recordId !== expectedRecordId) return false;
+    if (Date.now() > parsed.exp) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}

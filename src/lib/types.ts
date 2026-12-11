@@ -45,6 +45,7 @@ export interface MeasurementItemDTO {
   toleranceMin: string;
   instrumentUse: string;
   equipmentNo: string;
+  defaultValues?: string | Record<string, CavitySampleValue> | null;
 }
 
 export interface PartTemplateDTO {

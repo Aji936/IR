@@ -6,7 +6,9 @@ import {
   Check,
   Download,
   Edit3,
+  FileText,
   FolderOpen,
+  Loader2,
   Printer,
   RotateCcw,
   SlidersHorizontal,
@@ -15,6 +17,7 @@ import {
 import BackButton from "@/components/BackButton";
 import { ReportSettingDTO } from "@/lib/types";
 import { DEFAULT_REPORT_SETTING, sanitizeReportSetting } from "@/lib/reportSettings";
+import { downloadAndOpenReportFile, isNativeMobileApp } from "@/lib/mobileFileDownload";
 
 interface ReportToolbarProps {
   recordId: string;
@@ -41,6 +44,11 @@ export default function ReportToolbar({
   const [draft, setDraft] = useState<ReportSettingDTO>(setting);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [downloadingType, setDownloadingType] = useState<"xlsx" | "pdf" | null>(null);
+  const [downloadToast, setDownloadToast] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     setDraft(setting);
@@ -70,7 +78,7 @@ export default function ReportToolbar({
     }
   };
 
-  // Build Excel export URL carrying active settings as query params for guaranteed live sync
+  // Build Excel & PDF export query carrying active settings for guaranteed live sync
   const exportQuery = new URLSearchParams({
     printScale: String(setting.printScale),
     marginTop: String(setting.marginTop),
@@ -82,6 +90,71 @@ export default function ReportToolbar({
     rowHeightPx: String(setting.rowHeightPx),
     checkedColWidth: String(setting.checkedColWidth),
   }).toString();
+
+  const safeSlug = (partName || "Report").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 36);
+
+  const handleExportExcel = async () => {
+    setDownloadToast(null);
+    setDownloadingType("xlsx");
+    try {
+      const res = await downloadAndOpenReportFile({
+        url: `/api/inspections/${recordId}/export-xlsx?${exportQuery}`,
+        fallbackFilename: `Inspection-Record-${safeSlug}.xlsx`,
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      setDownloadToast({
+        type: "ok",
+        text:
+          res.mode === "native"
+            ? `File Excel "${res.filename}" dibuka${res.savedToDownloads ? " & disimpan di folder Downloads/InspectionRecord" : ""}.`
+            : `File Excel "${res.filename}" berhasil diunduh.`,
+      });
+      setTimeout(() => setDownloadToast(null), 5000);
+    } catch (err) {
+      setDownloadToast({
+        type: "err",
+        text: err instanceof Error ? err.message : "Gagal mengekspor Excel (.xlsx).",
+      });
+    } finally {
+      setDownloadingType(null);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    setDownloadToast(null);
+    setDownloadingType("pdf");
+    try {
+      const res = await downloadAndOpenReportFile({
+        url: `/api/inspections/${recordId}/export-pdf?${exportQuery}`,
+        fallbackFilename: `Inspection-Record-${safeSlug}.pdf`,
+        mimeType: "application/pdf",
+      });
+      setDownloadToast({
+        type: "ok",
+        text:
+          res.mode === "native"
+            ? `File PDF "${res.filename}" dibuka${res.savedToDownloads ? " & disimpan di folder Downloads/InspectionRecord" : ""}.`
+            : `File PDF "${res.filename}" berhasil diunduh.`,
+      });
+      setTimeout(() => setDownloadToast(null), 5000);
+    } catch (err) {
+      setDownloadToast({
+        type: "err",
+        text: err instanceof Error ? err.message : "Gagal membuat file PDF.",
+      });
+    } finally {
+      setDownloadingType(null);
+    }
+  };
+
+  const handlePrintClick = () => {
+    // On Android APK WebView, window.print() is a no-op -> directly generate & open real PDF!
+    if (isNativeMobileApp()) {
+      void handleExportPdf();
+      return;
+    }
+    window.print();
+  };
 
   return (
     <div className="no-print sticky top-14 z-30 border-b border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
@@ -142,24 +215,64 @@ export default function ReportToolbar({
               Edit / TTD
             </Link>
 
-            <a
-              href={`/api/inspections/${recordId}/export-xlsx?${exportQuery}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+            <button
+              type="button"
+              disabled={downloadingType !== null}
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
             >
-              <Download className="h-4 w-4" />
-              Export Excel (.xlsx)
-            </a>
+              {downloadingType === "xlsx" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              {downloadingType === "xlsx" ? "Memproses Excel..." : "Export Excel (.xlsx)"}
+            </button>
 
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
+              disabled={downloadingType !== null}
+              onClick={handleExportPdf}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
+            >
+              {downloadingType === "pdf" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileText className="h-4 w-4" />
+              )}
+              {downloadingType === "pdf" ? "Membuat PDF..." : "Download / Buka PDF"}
+            </button>
+
+            <button
+              type="button"
+              disabled={downloadingType !== null}
+              onClick={handlePrintClick}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
             >
               <Printer className="h-4 w-4" />
-              Print / PDF (A4 Portrait)
+              Print (A4 Portrait)
             </button>
           </div>
         </div>
+
+        {downloadToast && (
+          <div
+            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
+              downloadToast.type === "ok"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-red-200 bg-red-50 text-red-700"
+            }`}
+          >
+            <span>{downloadToast.text}</span>
+            <button
+              type="button"
+              onClick={() => setDownloadToast(null)}
+              className="rounded p-0.5 hover:bg-black/5"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* MANUAL SETTING REPORT PANEL */}
         {openSettings && (

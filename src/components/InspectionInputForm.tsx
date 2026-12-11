@@ -75,6 +75,44 @@ function normalizeTimeColon(val: string | null | undefined): string {
   return val.trim().replace(/^(\d{1,2})\.(\d{2})$/, "$1:$2");
 }
 
+function buildDefaultMeasurementValues(
+  part: PartTemplateDTO | undefined
+): MeasurementValuesMap {
+  if (!part?.measurementItems?.length) return {};
+  const result: MeasurementValuesMap = {};
+  for (const item of part.measurementItems) {
+    if (!item.defaultValues) continue;
+    let parsed: Record<string, { n1?: string; n2?: string }> | null = null;
+    if (typeof item.defaultValues === "string") {
+      try {
+        parsed = JSON.parse(item.defaultValues);
+      } catch {
+        parsed = null;
+      }
+    } else if (typeof item.defaultValues === "object") {
+      parsed = item.defaultValues as Record<string, { n1?: string; n2?: string }>;
+    }
+    if (!parsed || typeof parsed !== "object") continue;
+
+    const itemKey = item.id ?? item.itemLabel;
+    const cavMap: Record<string, { n1: string; n2: string }> = {};
+    let hasAny = false;
+    for (const [cavKey, sampleVal] of Object.entries(parsed)) {
+      if (!sampleVal || typeof sampleVal !== "object") continue;
+      const n1 = sampleVal.n1 !== undefined && sampleVal.n1 !== null ? String(sampleVal.n1) : "";
+      const n2 = sampleVal.n2 !== undefined && sampleVal.n2 !== null ? String(sampleVal.n2) : "";
+      if (n1 || n2) {
+        cavMap[String(cavKey)] = { n1, n2 };
+        hasAny = true;
+      }
+    }
+    if (hasAny) {
+      result[itemKey] = cavMap;
+    }
+  }
+  return result;
+}
+
 export default function InspectionInputForm({
   parts,
   masters,
@@ -186,8 +224,8 @@ export default function InspectionInputForm({
   const [materialResults, setMaterialResults] = useState<ChecklistResultsMap>(
     existingRecord?.materialResults ?? {}
   );
-  const [measurementValues, setMeasurementValues] = useState<MeasurementValuesMap>(
-    existingRecord?.measurementValues ?? {}
+  const [measurementValues, setMeasurementValues] = useState<MeasurementValuesMap>(() =>
+    existingRecord?.measurementValues ?? buildDefaultMeasurementValues(selectedPart)
   );
 
   // UI view state for measurements (multi-block + custom cavity labels)
@@ -284,7 +322,7 @@ export default function InspectionInputForm({
       );
       setAppearanceResults({});
       setMaterialResults({});
-      setMeasurementValues({});
+      setMeasurementValues(buildDefaultMeasurementValues(selectedPart));
       setEngPreparedName(selectedPart.engPreparedName ?? "");
       setEngPreparedSign(selectedPart.engPreparedSign ?? null);
       setEngCheckedName(selectedPart.engCheckedName ?? "");
@@ -435,6 +473,11 @@ export default function InspectionInputForm({
       setSign(asset);
     }
   };
+
+  const hasTemplateDefaults = useMemo(
+    () => (selectedPart?.measurementItems ?? []).some((m) => Boolean(m.defaultValues)),
+    [selectedPart]
+  );
 
   const hasAnnealStage = useMemo(
     () =>
@@ -1130,31 +1173,47 @@ export default function InspectionInputForm({
             </div>
           </div>
 
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => setMeasureView("cavity")}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                measureView === "cavity"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-600"
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" />
-              Per Cavity
-            </button>
-            <button
-              type="button"
-              onClick={() => setMeasureView("matrix")}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                measureView === "matrix"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-600"
-              }`}
-            >
-              <Grid className="h-3.5 w-3.5" />
-              Matriks
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {hasTemplateDefaults && (
+              <div className="inline-flex items-center gap-1.5">
+                <span className="rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700">
+                  Data Default Cav. Aktif (Bisa Diedit)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMeasurementValues(buildDefaultMeasurementValues(selectedPart))}
+                  className="rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-50"
+                >
+                  Reset Default
+                </button>
+              </div>
+            )}
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setMeasureView("cavity")}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                  measureView === "cavity"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-600"
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                Per Cavity
+              </button>
+              <button
+                type="button"
+                onClick={() => setMeasureView("matrix")}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                  measureView === "matrix"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-600"
+                }`}
+              >
+                <Grid className="h-3.5 w-3.5" />
+                Matriks
+              </button>
+            </div>
           </div>
         </div>
 

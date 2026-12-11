@@ -7,8 +7,10 @@ import {
   Download,
   Edit3,
   FileSpreadsheet,
+  FileText,
   FolderOpen,
   List,
+  Loader2,
   Plus,
   Printer,
   Search,
@@ -17,6 +19,7 @@ import {
 } from "lucide-react";
 import BackButton from "@/components/BackButton";
 import PartFolderBrowser, { PartFolderSummary } from "@/components/PartFolderBrowser";
+import { downloadAndOpenReportFile } from "@/lib/mobileFileDownload";
 
 interface InspectionListItem {
   id: string;
@@ -61,6 +64,30 @@ export default function InspectionsHistoryPage() {
   const [folders, setFolders] = useState<PartFolderSummary[]>([]);
   const [records, setRecords] = useState<InspectionListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+
+  const handleDownload = async (rec: InspectionListItem, kind: "xlsx" | "pdf") => {
+    const key = `${rec.id}:${kind}`;
+    setDownloadingKey(key);
+    const safeSlug = (rec.part.partName || "Report").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 36);
+    try {
+      await downloadAndOpenReportFile({
+        url:
+          kind === "xlsx"
+            ? `/api/inspections/${rec.id}/export-xlsx`
+            : `/api/inspections/${rec.id}/export-pdf`,
+        fallbackFilename: `Inspection-Record-${safeSlug}-${rec.inspectionDate}.${kind}`,
+        mimeType:
+          kind === "xlsx"
+            ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            : "application/pdf",
+      });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : `Gagal mengunduh ${kind.toUpperCase()}.`);
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
   const [q, setQ] = useState("");
   const [resultFilter, setResultFilter] = useState("ALL");
 
@@ -312,13 +339,32 @@ export default function InspectionsHistoryPage() {
                       <Printer className="h-3.5 w-3.5" />
                       Report Portrait
                     </Link>
-                    <a
-                      href={`/api/inspections/${rec.id}/export-xlsx`}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    <button
+                      type="button"
+                      disabled={downloadingKey !== null}
+                      onClick={() => handleDownload(rec, "pdf")}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      {downloadingKey === `${rec.id}:pdf` ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <FileText className="h-3.5 w-3.5" />
+                      )}
+                      PDF
+                    </button>
+                    <button
+                      type="button"
+                      disabled={downloadingKey !== null}
+                      onClick={() => handleDownload(rec, "xlsx")}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                      {downloadingKey === `${rec.id}:xlsx` ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
                       Excel
-                    </a>
+                    </button>
                     <Link
                       href={`/inspections/${rec.id}/edit`}
                       className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"

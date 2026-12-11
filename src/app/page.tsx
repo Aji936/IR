@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import QuickExportButton from "@/components/QuickExportButton";
 import {
   CheckCircle2,
   ClipboardPlus,
   Database,
-  Download,
   FileSpreadsheet,
   Printer,
   ShieldCheck,
@@ -278,13 +278,18 @@ export default async function DashboardPage() {
                           <Printer className="h-3.5 w-3.5" />
                           Print A4
                         </Link>
-                        <a
-                          href={`/api/inspections/${rec.id}/export-xlsx`}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          .xlsx
-                        </a>
+                        <QuickExportButton
+                          recordId={rec.id}
+                          partName={rec.part.partName}
+                          inspectionDate={rec.inspectionDate}
+                          kind="pdf"
+                        />
+                        <QuickExportButton
+                          recordId={rec.id}
+                          partName={rec.part.partName}
+                          inspectionDate={rec.inspectionDate}
+                          kind="xlsx"
+                        />
                       </div>
                     </td>
                   </tr>

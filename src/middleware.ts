@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session-token";
+import { SESSION_COOKIE_NAME, verifyPrintToken, verifySessionToken } from "@/lib/session-token";
 
 const ALLOWED_ORIGIN_PATTERNS = [
   /^capacitor:\/\/localhost$/,
@@ -52,6 +52,17 @@ export async function middleware(req: NextRequest) {
     const res = NextResponse.next();
     for (const [k, v] of Object.entries(corsHeaders)) res.headers.set(k, v);
     return res;
+  }
+
+  // Allow internal headless PDF rendering of /inspections/[id] via short-lived HMAC printToken
+  const inspectionPageMatch = pathname.match(/^\/inspections\/([^/]+)$/);
+  if (inspectionPageMatch) {
+    const printToken = req.nextUrl.searchParams.get("printToken");
+    if (printToken && (await verifyPrintToken(printToken, inspectionPageMatch[1]))) {
+      const res = NextResponse.next();
+      for (const [k, v] of Object.entries(corsHeaders)) res.headers.set(k, v);
+      return res;
+    }
   }
 
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireApiAdmin } from "@/lib/auth";
+import { extractPartFolderGroup } from "@/lib/partGrouping";
 import {
   AppearanceItemDTO,
   MaterialItemDTO,
@@ -18,6 +19,7 @@ export async function GET(req: NextRequest) {
         ? {
             OR: [
               { partName: { contains: q } },
+              { folderGroup: { contains: q } },
               { partNo: { contains: q } },
               { registerNo: { contains: q } },
               { moldNo: { contains: q } },
@@ -74,6 +76,10 @@ export async function POST(req: NextRequest) {
         revisionNo: String(body.revisionNo ?? "00").trim(),
         effectiveDate: String(body.effectiveDate ?? "").trim(),
         partName: String(body.partName).trim(),
+        folderGroup:
+          body.folderGroup && String(body.folderGroup).trim()
+            ? String(body.folderGroup).trim().toUpperCase()
+            : extractPartFolderGroup(String(body.partName).trim()),
         partNo: String(body.partNo).trim(),
         gradeMaterial: String(body.gradeMaterial ?? "").trim(),
         color: String(body.color ?? "").trim(),

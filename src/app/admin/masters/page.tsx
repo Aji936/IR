@@ -33,6 +33,7 @@ import {
   UserDTO,
 } from "@/lib/types";
 import BackButton from "@/components/BackButton";
+import { resolvePartFolderGroup } from "@/lib/partGrouping";
 import ImageAssetUploader from "@/components/ImageAssetUploader";
 import SignaturePad from "@/components/SignaturePad";
 
@@ -391,6 +392,11 @@ export default function AdminMastersPage() {
                       </span>
                     </div>
                     <p className="font-mono text-xs font-semibold text-blue-700">{part.partNo}</p>
+                    <div className="mt-1">
+                      <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 ring-1 ring-amber-200">
+                        Folder: {resolvePartFolderGroup(part)}
+                      </span>
+                    </div>
                     <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600">
                       <div>Mold: <strong>{part.moldNo}</strong></div>
                       <div>Color: <strong>{part.color}</strong></div>

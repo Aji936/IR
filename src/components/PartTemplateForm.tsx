@@ -24,6 +24,7 @@ import {
   PartTemplateDTO,
 } from "@/lib/types";
 import SignaturePad from "./SignaturePad";
+import { extractPartFolderGroup } from "@/lib/partGrouping";
 
 interface PartTemplateFormProps {
   initialData?: PartTemplateDTO;
@@ -91,6 +92,13 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
         .replace(/ /g, "-")
   );
   const [partName, setPartName] = useState(initialData?.partName ?? "");
+  const [folderGroup, setFolderGroup] = useState(
+    initialData?.folderGroup?.trim() ||
+      (initialData?.partName ? extractPartFolderGroup(initialData.partName) : "")
+  );
+  const [folderGroupTouched, setFolderGroupTouched] = useState(
+    Boolean(initialData?.folderGroup?.trim())
+  );
   const [partNo, setPartNo] = useState(initialData?.partNo ?? "");
   const [gradeMaterial, setGradeMaterial] = useState(initialData?.gradeMaterial ?? "");
   const [color, setColor] = useState(initialData?.color ?? "");
@@ -195,6 +203,7 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
         revisionNo,
         effectiveDate,
         partName,
+        folderGroup: folderGroup.trim() || extractPartFolderGroup(partName),
         partNo,
         gradeMaterial,
         color,
@@ -331,9 +340,41 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
             <input
               required
               value={partName}
-              onChange={(e) => setPartName(e.target.value)}
-              placeholder="WORM GEAR"
+              onChange={(e) => {
+                const next = e.target.value;
+                setPartName(next);
+                if (!folderGroupTouched) {
+                  setFolderGroup(next.trim() ? extractPartFolderGroup(next) : "");
+                }
+              }}
+              placeholder="GEAR (0840) 4th"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold focus:border-blue-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-slate-600">
+                Group / Judul Folder (Opsional)
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setFolderGroupTouched(false);
+                  setFolderGroup(partName.trim() ? extractPartFolderGroup(partName) : "");
+                }}
+                className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100"
+              >
+                Auto dari Part Name
+              </button>
+            </div>
+            <input
+              value={folderGroup}
+              onChange={(e) => {
+                setFolderGroupTouched(true);
+                setFolderGroup(e.target.value);
+              }}
+              placeholder={partName.trim() ? extractPartFolderGroup(partName) : "GEAR (0840)"}
+              className="w-full rounded-lg border border-amber-300 bg-amber-50/30 px-3 py-2 text-sm font-bold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
             />
           </div>
           <div>
@@ -436,37 +477,6 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
                 onChange={(e) => setDocEffectiveDate(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-            </div>
-          </div>
-          <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Custom Nama Cavity (pisahkan koma â€” opsional)
-              </label>
-              <input
-                value={cavityLabelsText}
-                onChange={(e) => setCavityLabelsText(e.target.value)}
-                placeholder="Contoh: Cav K13, Cav K14, Cav K15, Cav K16 (kosongkan untuk Cav. 1..N)"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono"
-              />
-            </div>
-            <div className="flex flex-col justify-center gap-2 text-xs font-semibold text-slate-700">
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={hasPartWeight}
-                  onChange={(e) => setHasPartWeight(e.target.checked)}
-                />
-                Aktifkan Part Weight (1 cav &amp; All Cav)
-              </label>
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={hasBaseAcs}
-                  onChange={(e) => setHasBaseAcs(e.target.checked)}
-                />
-                Aktifkan Appearence (Other) Base ACS
-              </label>
             </div>
           </div>
           <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
@@ -603,37 +613,6 @@ export default function PartTemplateForm({ initialData, mode }: PartTemplateForm
                 />
               </label>
             )}
-          </div>
-          <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Custom Nama Cavity (pisahkan koma — opsional)
-              </label>
-              <input
-                value={cavityLabelsText}
-                onChange={(e) => setCavityLabelsText(e.target.value)}
-                placeholder="Contoh: Cav K13, Cav K14, Cav K15, Cav K16 (kosongkan untuk Cav. 1..N)"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono"
-              />
-            </div>
-            <div className="flex flex-col justify-center gap-2 text-xs font-semibold text-slate-700">
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={hasPartWeight}
-                  onChange={(e) => setHasPartWeight(e.target.checked)}
-                />
-                Aktifkan Part Weight (1 cav &amp; All Cav)
-              </label>
-              <label className="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={hasBaseAcs}
-                  onChange={(e) => setHasBaseAcs(e.target.checked)}
-                />
-                Aktifkan Appearence (Other) Base ACS
-              </label>
-            </div>
           </div>
         </div>
       </section>

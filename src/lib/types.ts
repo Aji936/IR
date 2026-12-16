@@ -54,6 +54,7 @@ export interface PartTemplateDTO {
   revisionNo: string;
   effectiveDate: string;
   partName: string;
+  folderGroup?: string | null;
   partNo: string;
   gradeMaterial: string;
   color: string;

@@ -20,6 +20,7 @@ import {
 import BackButton from "@/components/BackButton";
 import PartFolderBrowser, { PartFolderSummary } from "@/components/PartFolderBrowser";
 import { downloadAndOpenReportFile } from "@/lib/mobileFileDownload";
+import { groupPartsIntoParentFolders } from "@/lib/partGrouping";
 
 interface InspectionListItem {
   id: string;
@@ -48,6 +49,7 @@ interface InspectionListItem {
 interface PartApiItem {
   id: string;
   partName: string;
+  folderGroup?: string | null;
   partNo: string;
   registerNo: string;
   moldNo: string;
@@ -119,6 +121,7 @@ export default function InspectionsHistoryPage() {
           partsData.map((p) => ({
             id: p.id,
             partName: p.partName,
+            folderGroup: p.folderGroup ?? null,
             partNo: p.partNo,
             registerNo: p.registerNo,
             moldNo: p.moldNo,
@@ -174,7 +177,7 @@ export default function InspectionsHistoryPage() {
             }`}
           >
             <FolderOpen className="h-4 w-4" />
-            Folder per Master ({folders.length})
+            Folder Induk ({groupPartsIntoParentFolders(folders).length})
           </button>
           <button
             type="button"

@@ -16,6 +16,7 @@ import {
   Printer,
   Search,
   Trash2,
+  Wrench,
   X,
   XCircle,
 } from "lucide-react";
@@ -23,6 +24,11 @@ import { downloadAndOpenReportFile } from "@/lib/mobileFileDownload";
 
 export interface FolderRecordItem {
   id: string;
+  partId: string;
+  partName: string;
+  partNo: string;
+  moldNo: string;
+  toolingLabel: string;
   productionDate: string;
   inspectionDate: string;
   inspectionTime: string;
@@ -39,6 +45,7 @@ export interface FolderRecordItem {
 export interface FolderPartInfo {
   id: string;
   partName: string;
+  toolingLabel: string;
   partNo: string;
   registerNo: string;
   revisionNo: string;
@@ -51,17 +58,28 @@ export interface FolderPartInfo {
   drawingUrl: string | null;
   measurementCount: number;
   appearanceCount: number;
+  recordCount: number;
 }
 
 interface PartFolderWorkspaceProps {
-  part: FolderPartInfo;
+  groupTitle: string;
+  initialActivePartId: string;
+  siblings: FolderPartInfo[];
   initialRecords: FolderRecordItem[];
+  backHref?: string;
 }
 
 export default function PartFolderWorkspace({
-  part,
+  groupTitle,
+  initialActivePartId,
+  siblings,
   initialRecords,
+  backHref = "/inspections",
 }: PartFolderWorkspaceProps) {
+  const [selectedPartId, setSelectedPartId] = useState<string>(initialActivePartId);
+  const [recordScope, setRecordScope] = useState<"selected" | "all">(
+    siblings.length > 1 ? "all" : "selected"
+  );
   const [records, setRecords] = useState<FolderRecordItem[]>(initialRecords);
   const [dateFilter, setDateFilter] = useState("");
   const [shiftFilter, setShiftFilter] = useState("ALL");
@@ -73,11 +91,65 @@ export default function PartFolderWorkspace({
     null
   );
 
+  const part = useMemo(
+    () => siblings.find((s) => s.id === selectedPartId) ?? siblings[0],
+    [siblings, selectedPartId]
+  );
+
+  // Per-tooling live record counts (updated cleanly after delete)
+  const recordCountByPart = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of records) {
+      map.set(r.partId, (map.get(r.partId) ?? 0) + 1);
+    }
+    return map;
+  }, [records]);
+
+  const scopedRecords = useMemo(() => {
+    if (recordScope === "all" || siblings.length <= 1) return records;
+    return records.filter((r) => r.partId === part.id);
+  }, [records, recordScope, part.id, siblings.length]);
+
+  const filteredRecords = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return scopedRecords.filter((rec) => {
+      if (dateFilter && rec.inspectionDate !== dateFilter) return false;
+      if (shiftFilter !== "ALL" && rec.shift !== shiftFilter) return false;
+      if (resultFilter !== "ALL" && rec.overallResult !== resultFilter) return false;
+      if (q) {
+        const hay = [
+          rec.partName,
+          rec.partNo,
+          rec.moldNo,
+          rec.toolingLabel,
+          rec.machineNo,
+          rec.materialLotNo,
+          rec.inspectedByName || "",
+          rec.checkedByName || "",
+          rec.inspectionDate,
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [scopedRecords, dateFilter, shiftFilter, resultFilter, searchText]);
+
+  const okCount = useMemo(
+    () => scopedRecords.filter((r) => r.overallResult === "OK").length,
+    [scopedRecords]
+  );
+  const ngCount = useMemo(
+    () => scopedRecords.filter((r) => r.overallResult === "NG").length,
+    [scopedRecords]
+  );
+
   const handleDownloadReport = async (rec: FolderRecordItem, kind: "xlsx" | "pdf") => {
     const key = `${rec.id}:${kind}`;
     setDownloadNotice(null);
     setDownloadingKey(key);
-    const safeSlug = (part.partName || "Report").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 36);
+    const safeSlug = (rec.partName || "Report").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 36);
     try {
       const res = await downloadAndOpenReportFile({
         url:
@@ -108,41 +180,10 @@ export default function PartFolderWorkspace({
     }
   };
 
-  const filteredRecords = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    return records.filter((rec) => {
-      if (dateFilter && rec.inspectionDate !== dateFilter) return false;
-      if (shiftFilter !== "ALL" && rec.shift !== shiftFilter) return false;
-      if (resultFilter !== "ALL" && rec.overallResult !== resultFilter) return false;
-      if (q) {
-        const hay = [
-          rec.machineNo,
-          rec.materialLotNo,
-          rec.inspectedByName || "",
-          rec.checkedByName || "",
-          rec.inspectionDate,
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [records, dateFilter, shiftFilter, resultFilter, searchText]);
-
-  const okCount = useMemo(
-    () => records.filter((r) => r.overallResult === "OK").length,
-    [records]
-  );
-  const ngCount = useMemo(
-    () => records.filter((r) => r.overallResult === "NG").length,
-    [records]
-  );
-
   const handleDelete = async (rec: FolderRecordItem) => {
     if (
       !confirm(
-        `Hapus Inspection Record "${part.partName}" tanggal ${rec.inspectionDate} (Mesin ${rec.machineNo || "-"}, Shift ${rec.shift})?`
+        `Hapus Inspection Record "${rec.partName}" tanggal ${rec.inspectionDate} (Mesin ${rec.machineNo || "-"}, Shift ${rec.shift})?`
       )
     ) {
       return;
@@ -163,13 +204,13 @@ export default function PartFolderWorkspace({
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-5">
-      {/* Breadcrumb Navigation */}
+      {/* Top Bar: Back Button + Breadcrumb + Primary Input CTA */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-          <BackButton href="/inspections" label="Back" />
+          <BackButton href={backHref} label="Back" />
           <span className="hidden sm:inline">/</span>
           <span className="hidden truncate font-bold text-slate-900 sm:inline">
-            Semua Folder Master / {part.partName}
+            Folder Induk / {groupTitle}
           </span>
         </div>
 
@@ -178,24 +219,88 @@ export default function PartFolderWorkspace({
           className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-blue-700 sm:text-sm"
         >
           <ClipboardPlus className="h-4 w-4" />
-          + Input Inspeksi Baru
+          + Input Inspeksi ({siblings.length > 1 ? `${part.toolingLabel} • ${part.moldNo}` : part.partName})
         </Link>
       </div>
 
-      {/* Folder Master Part Header Card */}
+      {/* LEVEL 2: PARENT FOLDER & TOOLING SELECTOR */}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-amber-100 bg-gradient-to-r from-amber-50 to-slate-50 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 bg-gradient-to-r from-amber-50 to-slate-50 px-4 py-3">
           <div className="flex items-center gap-2">
             <FolderOpen className="h-5 w-5 text-amber-600" />
-            <span className="text-xs font-extrabold tracking-wide text-amber-900 uppercase">
-              Folder Master Part
-            </span>
+            <div>
+              <div className="text-[10px] font-extrabold tracking-wide text-amber-800 uppercase">
+                Folder Induk ({siblings.length} Tooling)
+              </div>
+              <h1 className="text-base font-black text-slate-900 sm:text-lg">{groupTitle}</h1>
+            </div>
           </div>
-          <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
-            {part.registerNo} • Rev.{part.revisionNo}
+          <span className="rounded-full bg-slate-900 px-3 py-1 font-mono text-[11px] font-bold text-white">
+            Aktif: {part.registerNo} • Rev.{part.revisionNo}
           </span>
         </div>
 
+        {/* Tooling Tabs / Selector Cards when folder contains multiple toolings */}
+        {siblings.length > 1 && (
+          <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+              <Wrench className="h-3.5 w-3.5 text-blue-600" />
+              Pilih Tooling di dalam Folder {groupTitle}:
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {siblings.map((s) => {
+                const isSelected = s.id === part.id;
+                const cnt = recordCountByPart.get(s.id) ?? 0;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPartId(s.id);
+                      setRecordScope("selected");
+                    }}
+                    className={`flex flex-col items-start gap-1 rounded-xl border-2 px-3 py-2.5 text-left transition ${
+                      isSelected
+                        ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                        : "border-slate-200 bg-white text-slate-800 hover:border-blue-300 hover:bg-blue-50/40"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="text-sm font-black">{s.toolingLabel}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                          isSelected
+                            ? "bg-white/20 text-white"
+                            : cnt > 0
+                              ? "bg-blue-100 text-blue-700"
+                              : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {cnt} rec
+                      </span>
+                    </div>
+                    <div
+                      className={`truncate font-mono text-[11px] font-bold ${
+                        isSelected ? "text-blue-100" : "text-slate-600"
+                      }`}
+                    >
+                      Mold: {s.moldNo}
+                    </div>
+                    <div
+                      className={`truncate font-mono text-[10px] ${
+                        isSelected ? "text-blue-100/90" : "text-slate-500"
+                      }`}
+                    >
+                      {s.partNo} • {s.cavityCount} Cav
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Active Tooling Detail Card */}
         <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
           {/* Technical Drawing Preview */}
           <div className="flex h-24 w-full shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2 sm:w-32">
@@ -210,10 +315,19 @@ export default function PartFolderWorkspace({
             )}
           </div>
 
-          {/* Part Specs */}
+          {/* Selected Tooling Specs */}
           <div className="min-w-0 flex-1 space-y-2">
             <div>
-              <h1 className="text-lg font-extrabold text-slate-900 sm:text-xl">{part.partName}</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-extrabold text-slate-900 sm:text-xl">
+                  {part.partName}
+                </h2>
+                {siblings.length > 1 && (
+                  <span className="rounded-lg bg-blue-100 px-2 py-0.5 text-xs font-extrabold text-blue-800">
+                    Tooling {part.toolingLabel}
+                  </span>
+                )}
+              </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <span className="rounded-md bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-700">
                   {part.partNo}
@@ -244,7 +358,7 @@ export default function PartFolderWorkspace({
           <div className="grid grid-cols-3 gap-2 sm:w-56">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-center">
               <div className="text-[10px] font-bold text-slate-500 uppercase">Total</div>
-              <div className="text-lg font-black text-slate-900">{records.length}</div>
+              <div className="text-lg font-black text-slate-900">{scopedRecords.length}</div>
             </div>
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-center">
               <div className="text-[10px] font-bold text-emerald-700 uppercase">OK</div>
@@ -258,12 +372,40 @@ export default function PartFolderWorkspace({
         </div>
       </section>
 
-      {/* Filter Bar for Part's Inspection Records */}
+      {/* Filter Bar for Inspection Records */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
-            Riwayat Input &amp; Report — {part.partName} ({filteredRecords.length})
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
+              Riwayat Input &amp; Report ({filteredRecords.length})
+            </h2>
+            {siblings.length > 1 && (
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setRecordScope("selected")}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    recordScope === "selected"
+                      ? "bg-white text-blue-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Khusus {part.toolingLabel} ({recordCountByPart.get(part.id) ?? 0})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordScope("all")}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    recordScope === "all"
+                      ? "bg-white text-blue-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Semua Tooling ({records.length})
+                </button>
+              </div>
+            )}
+          </div>
           {hasActiveFilters && (
             <button
               type="button"
@@ -342,7 +484,7 @@ export default function PartFolderWorkspace({
               type="text"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Cari Mesin, Lot, Inspector..."
+              placeholder="Cari Tooling, Mesin, Lot, Inspector..."
               className="w-full rounded-xl border border-slate-300 bg-slate-50/70 py-2 pr-3 pl-9 text-xs font-medium text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
             />
           </div>
@@ -368,13 +510,17 @@ export default function PartFolderWorkspace({
         </div>
       )}
 
-      {/* Records List for This Part Folder */}
+      {/* Records List */}
       {filteredRecords.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-10 text-center">
           <FolderOpen className="mx-auto h-10 w-10 text-slate-300" />
           <p className="mt-2 text-sm font-semibold text-slate-600">
-            {records.length === 0
-              ? `Belum ada hasil input inspeksi di folder ${part.partName}.`
+            {scopedRecords.length === 0
+              ? `Belum ada hasil input inspeksi untuk ${
+                  recordScope === "all" && siblings.length > 1
+                    ? `folder ${groupTitle}`
+                    : part.partName
+                }.`
               : "Tidak ada record yang cocok dengan filter tanggal/shift saat ini."}
           </p>
           <div className="mt-4 flex justify-center gap-2">
@@ -383,7 +529,7 @@ export default function PartFolderWorkspace({
               className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
             >
               <ClipboardPlus className="h-4 w-4" />
-              Mulai Input Inspeksi Pertama
+              Mulai Input Inspeksi ({part.toolingLabel})
             </Link>
           </div>
         </div>
@@ -412,6 +558,12 @@ export default function PartFolderWorkspace({
                     )}
                     {rec.overallResult}
                   </span>
+
+                  {siblings.length > 1 && (
+                    <span className="rounded bg-indigo-50 px-2 py-0.5 font-mono text-xs font-extrabold text-indigo-700">
+                      {rec.toolingLabel} ({rec.moldNo})
+                    </span>
+                  )}
 
                   <span className="text-sm font-extrabold text-slate-900">
                     {rec.inspectionDate}
@@ -452,7 +604,7 @@ export default function PartFolderWorkspace({
                 </div>
               </div>
 
-              {/* 1-Tap Report Portrait / Excel / Edit / Delete */}
+              {/* 1-Tap Report Portrait / PDF / Excel / Edit / Delete */}
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href={`/inspections/${rec.id}`}

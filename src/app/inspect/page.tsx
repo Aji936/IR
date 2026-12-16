@@ -42,6 +42,7 @@ export default async function InspectPage({
     const folders: PartFolderSummary[] = parts.map((p) => ({
       id: p.id,
       partName: p.partName,
+      folderGroup: p.folderGroup,
       partNo: p.partNo,
       registerNo: p.registerNo,
       moldNo: p.moldNo,
@@ -63,8 +64,8 @@ export default async function InspectPage({
         <PartFolderBrowser
           folders={folders}
           mode="input"
-          title="Input Inspeksi — Pilih Folder Master Part"
-          subtitle="Ketuk folder Master Part untuk membuka ruang kerja khusus part tersebut atau langsung klik Input Baru untuk mengisi form inspeksi."
+          title="Input Inspeksi — Pilih Folder Induk Part"
+          subtitle="Folder dikelompokkan berdasarkan Judul Induk Part. Ketuk folder untuk memilih Tooling (4th, 5th, dst.) dan memulai input inspeksi."
         />
       </div>
     );

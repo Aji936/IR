@@ -75,6 +75,7 @@ model PartTemplate {
   revisionNo       String            @default("00")
   effectiveDate    String
   partName         String
+  folderGroup      String?           // Optional manual Group / Parent Folder title (auto-derived if blank)
   partNo           String
   gradeMaterial    String
   color            String

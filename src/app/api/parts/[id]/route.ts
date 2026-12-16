@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireApiAdmin } from "@/lib/auth";
+import { extractPartFolderGroup } from "@/lib/partGrouping";
 import {
   AppearanceItemDTO,
   MaterialItemDTO,
@@ -81,6 +82,13 @@ export async function PUT(
           revisionNo: String(body.revisionNo ?? existing.revisionNo).trim(),
           effectiveDate: String(body.effectiveDate ?? existing.effectiveDate).trim(),
           partName: String(body.partName ?? existing.partName).trim(),
+          folderGroup:
+            body.folderGroup !== undefined
+              ? String(body.folderGroup || "").trim()
+                ? String(body.folderGroup).trim().toUpperCase()
+                : extractPartFolderGroup(String(body.partName ?? existing.partName).trim())
+              : existing.folderGroup ??
+                extractPartFolderGroup(String(body.partName ?? existing.partName).trim()),
           partNo: String(body.partNo ?? existing.partNo).trim(),
           gradeMaterial: String(body.gradeMaterial ?? existing.gradeMaterial).trim(),
           color: String(body.color ?? existing.color).trim(),

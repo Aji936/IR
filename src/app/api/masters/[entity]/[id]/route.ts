@@ -67,6 +67,27 @@ export async function PUT(
             },
           })
         );
+      case "stamps": {
+        const label = String(body.label ?? "").trim();
+        const imageUrl = String(body.imageUrl ?? "").trim();
+        if (!label || !imageUrl) {
+          return NextResponse.json(
+            { error: "Label stempel dan gambar stempel wajib diisi." },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json(
+          await prisma.masterStamp.update({
+            where: { id },
+            data: {
+              label,
+              imageUrl,
+              category: body.category ? String(body.category).trim() : null,
+              isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+            },
+          })
+        );
+      }
       default:
         return NextResponse.json({ error: "Unknown master entity" }, { status: 404 });
     }
@@ -100,6 +121,9 @@ export async function DELETE(
         break;
       case "machines":
         await prisma.masterMachine.delete({ where: { id } });
+        break;
+      case "stamps":
+        await prisma.masterStamp.delete({ where: { id } });
         break;
       default:
         return NextResponse.json({ error: "Unknown master entity" }, { status: 404 });

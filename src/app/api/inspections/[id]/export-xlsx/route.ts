@@ -877,14 +877,14 @@ export async function GET(
       } as unknown as ExcelJS.ImageRange);
     }
 
-    // Result : Header + BEFORE / AFTER Uploaded Stamp & Signature Images ONLY (ZERO AI-generated stamps)
-    const beforeStatus = record.beforeResultStatus || "";
-    const afterStatus = record.afterResultStatus || "";
+    // Result : STAMP IMAGE ONLY (NO user name, NO auto-date, NO extra text!)
     const beforeLabel = hasAnnealStage ? "BEFORE ANNEAL" : "BEFORE";
     const afterLabel = hasAnnealStage ? "AFTER ANNEAL" : "AFTER";
+    const befSignImg = resolveLocalImage(record.beforeResultSign);
+    const aftSignImg = resolveLocalImage(record.afterResultSign);
+    const showSplitBeforeAfter = hasTwoResCols && (hasAnnealStage || (Boolean(befSignImg) && Boolean(aftSignImg)));
 
-    // Row 1 of Env Block: Result Header split into BEFORE & AFTER labels
-    if (hasTwoResCols) {
+    if (showSplitBeforeAfter) {
       if (beforeEndCol > resStartCol) {
         ws.mergeCells(envStartRow, resStartCol, envStartRow, beforeEndCol);
       }
@@ -901,69 +901,56 @@ export async function GET(
       ws.getCell(envStartRow, afterStartCol).fill = SUBHEADER_FILL;
       ws.getCell(envStartRow, afterStartCol).alignment = { horizontal: "center", vertical: "middle" };
 
-      // Row 2-3: BEFORE Uploaded Stamp Image + optional plain name/status caption
+      // Row 2-3: BEFORE Stamp Image ONLY (blank text cell)
       ws.mergeCells(envStartRow + 1, resStartCol, midEndRow, beforeEndCol);
-      const befCell = ws.getCell(envStartRow + 1, resStartCol);
-      const befBy = record.beforeResultByName || "";
-      const befSignImg = resolveLocalImage(record.beforeResultSign);
-      befCell.value = befSignImg ? befBy : [beforeStatus, befBy].filter(Boolean).join("\n");
-      befCell.font = {
-        name: "Arial",
-        size: 7,
-        bold: true,
-        color: { argb: beforeStatus === "NG" ? "FFB91C1C" : "FF0F172A" },
-      };
-      befCell.alignment = {
-        horizontal: "center",
-        vertical: befSignImg ? "bottom" : "middle",
-        wrapText: true,
-      };
-
+      ws.getCell(envStartRow + 1, resStartCol).value = "";
       if (befSignImg) {
         const imgId = wb.addImage({
           buffer: befSignImg.buffer as never,
           extension: befSignImg.extension,
         });
         ws.addImage(imgId, {
-          tl: { col: resStartCol - 1 + 0.1, row: envStartRow + 0.06 },
-          br: { col: beforeEndCol - 0.1, row: midEndRow - (befBy ? 0.42 : 0.08) },
+          tl: { col: resStartCol - 1 + 0.12, row: envStartRow + 0.08 },
+          br: { col: beforeEndCol - 0.12, row: midEndRow - 0.08 },
         } as unknown as ExcelJS.ImageRange);
       }
 
-      // Row 2-3: AFTER Uploaded Stamp Image + optional plain name/status caption
+      // Row 2-3: AFTER Stamp Image ONLY (blank text cell)
       ws.mergeCells(envStartRow + 1, afterStartCol, midEndRow, leftEndCol);
-      const aftCell = ws.getCell(envStartRow + 1, afterStartCol);
-      const aftBy = record.afterResultByName || "";
-      const aftSignImg = resolveLocalImage(record.afterResultSign);
-      aftCell.value = aftSignImg ? aftBy : [afterStatus, aftBy].filter(Boolean).join("\n");
-      aftCell.font = {
-        name: "Arial",
-        size: 7,
-        bold: true,
-        color: { argb: afterStatus === "NG" ? "FFB91C1C" : "FF0F172A" },
-      };
-      aftCell.alignment = {
-        horizontal: "center",
-        vertical: aftSignImg ? "bottom" : "middle",
-        wrapText: true,
-      };
-
+      ws.getCell(envStartRow + 1, afterStartCol).value = "";
       if (aftSignImg) {
         const imgId = wb.addImage({
           buffer: aftSignImg.buffer as never,
           extension: aftSignImg.extension,
         });
         ws.addImage(imgId, {
-          tl: { col: afterStartCol - 1 + 0.1, row: envStartRow + 0.06 },
-          br: { col: leftEndCol - 0.1, row: midEndRow - (aftBy ? 0.42 : 0.08) },
+          tl: { col: afterStartCol - 1 + 0.12, row: envStartRow + 0.08 },
+          br: { col: leftEndCol - 0.12, row: midEndRow - 0.08 },
         } as unknown as ExcelJS.ImageRange);
       }
     } else {
-      ws.mergeCells(envStartRow, resStartCol, midEndRow, leftEndCol);
-      const resCell = ws.getCell(envStartRow, resStartCol);
-      resCell.value = beforeStatus || "";
-      resCell.font = { name: "Arial", size: 7.5, bold: true };
-      resCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      // Single unified Result box: Header + Stamp Image ONLY (NO user name, NO text)
+      ws.mergeCells(envStartRow, resStartCol, envStartRow, leftEndCol);
+      ws.getCell(envStartRow, resStartCol).value = "Result :";
+      ws.getCell(envStartRow, resStartCol).font = { name: "Arial", size: 7, bold: true };
+      ws.getCell(envStartRow, resStartCol).fill = SUBHEADER_FILL;
+      ws.getCell(envStartRow, resStartCol).alignment = { horizontal: "center", vertical: "middle" };
+
+      ws.mergeCells(envStartRow + 1, resStartCol, midEndRow, leftEndCol);
+      ws.getCell(envStartRow + 1, resStartCol).value = "";
+      const primaryStampImg = befSignImg || aftSignImg;
+      if (primaryStampImg) {
+        const imgId = wb.addImage({
+          buffer: primaryStampImg.buffer as never,
+          extension: primaryStampImg.extension,
+        });
+        const spanCols = leftEndCol - resStartCol + 1;
+        const padCol = spanCols >= 2 ? 0.35 : 0.12;
+        ws.addImage(imgId, {
+          tl: { col: resStartCol - 1 + padCol, row: envStartRow + 0.08 },
+          br: { col: leftEndCol - padCol, row: midEndRow - 0.08 },
+        } as unknown as ExcelJS.ImageRange);
+      }
     }
 
     // Apply clean borders across middle sections

@@ -19,7 +19,6 @@ import {
   Stamp,
   Thermometer,
   Trash2,
-  UserCheck,
   XCircle,
 } from "lucide-react";
 import {
@@ -196,25 +195,15 @@ export default function InspectionInputForm({
     }));
   });
 
-  // Result Digital Stamp / Signature for BEFORE & AFTER columns
-  const [beforeResultStatus, setBeforeResultStatus] = useState<string>(
-    existingRecord?.beforeResultStatus ?? ""
-  );
-  const [beforeResultByName, setBeforeResultByName] = useState<string>(
-    existingRecord?.beforeResultByName ?? currentUser?.fullName ?? ""
-  );
+  // Result Stamp images chosen from Master Stempel (NO user name, NO date, NO text labels!)
   const [beforeResultSign, setBeforeResultSign] = useState<string | null>(
-    existingRecord?.beforeResultSign ?? currentUser?.stampUrl ?? currentUser?.signatureUrl ?? null
-  );
-
-  const [afterResultStatus, setAfterResultStatus] = useState<string>(
-    existingRecord?.afterResultStatus ?? ""
-  );
-  const [afterResultByName, setAfterResultByName] = useState<string>(
-    existingRecord?.afterResultByName ?? ""
+    existingRecord?.beforeResultSign ?? null
   );
   const [afterResultSign, setAfterResultSign] = useState<string | null>(
     existingRecord?.afterResultSign ?? null
+  );
+  const [showAfterStagePicker, setShowAfterStagePicker] = useState<boolean>(
+    Boolean(existingRecord?.afterResultSign)
   );
 
   // Checklists & Measurements
@@ -518,20 +507,6 @@ export default function InspectionInputForm({
     );
   };
 
-  const applyCurrentUserToStage = (stage: "before" | "after") => {
-    if (!currentUser) return;
-    const boundStamp = currentUser.stampUrl || currentUser.signatureUrl || null;
-    if (stage === "before") {
-      setBeforeResultByName(currentUser.fullName);
-      if (boundStamp) setBeforeResultSign(boundStamp);
-      if (!beforeResultStatus) setBeforeResultStatus(overallResult === "NG" ? "NG" : "OK");
-    } else {
-      setAfterResultByName(currentUser.fullName);
-      if (boundStamp) setAfterResultSign(boundStamp);
-      if (!afterResultStatus) setAfterResultStatus(overallResult === "NG" ? "NG" : "OK");
-    }
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPart) return;
@@ -559,11 +534,11 @@ export default function InspectionInputForm({
         humidity,
         samplingTime,
         remark,
-        beforeResultStatus: beforeResultStatus || null,
-        beforeResultByName: beforeResultByName || null,
+        beforeResultStatus: null,
+        beforeResultByName: null,
         beforeResultSign: beforeResultSign || null,
-        afterResultStatus: afterResultStatus || null,
-        afterResultByName: afterResultByName || null,
+        afterResultStatus: null,
+        afterResultByName: null,
         afterResultSign: afterResultSign || null,
         revisionEntries: revisionEntries.map((rv, idx) => ({
           sortOrder: idx + 1,
@@ -1648,165 +1623,191 @@ export default function InspectionInputForm({
         )}
       </section>
 
-      {/* CARD 6C: UPLOADED STAMP / SIGNATURE FOR RESULT BEFORE & AFTER (NO AI STAMP) */}
+      {/* CARD 6C: MASTER STEMPEL VISUAL PICKER FOR RESULT (IMAGE ONLY — NO USER NAME) */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Stamp className="h-5 w-5 text-blue-600" />
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                7. Gambar Stempel / Tanda Tangan Result ({hasAnnealStage ? "BEFORE ANNEAL & AFTER ANNEAL" : "BEFORE & AFTER"})
+                7. Stempel Kolom Result{" "}
+                {hasAnnealStage ? "(BEFORE ANNEAL & AFTER ANNEAL)" : "(Hanya Gambar Stempel)"}
               </h2>
               <p className="text-xs text-slate-500">
-                Memuat langsung gambar stempel / tanda tangan asli yang diunggah oleh User/Admin (PNG transparan / JPG).
+                Pilih gambar stempel dari Master Stempel. Kotak Result di Report (Web, PDF &amp; Excel) hanya menampilkan gambar stempel tanpa nama user atau teks tambahan.
               </p>
             </div>
           </div>
-          <Link
-            href="/profile"
-            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+          <div className="flex flex-wrap items-center gap-2">
+            {!hasAnnealStage && (
+              <button
+                type="button"
+                onClick={() => setShowAfterStagePicker((v) => !v)}
+                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                  showAfterStagePicker
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-800"
+                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {showAfterStagePicker ? "Mode Before & After Aktif" : "+ Pisahkan Before & After"}
+              </button>
+            )}
+            {currentUser?.role === "Admin" && (
+              <Link
+                href="/admin/masters?tab=stamps"
+                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+              >
+                Kelola Master Stempel
+              </Link>
+            )}
+          </div>
+        </div>
+
+        {masters.stamps.length === 0 ? (
+          <div className="rounded-xl border-2 border-dashed border-amber-300 bg-amber-50/50 p-5 text-center text-xs text-amber-900">
+            <p className="font-bold">Belum ada gambar stempel di Master Stempel.</p>
+            <p className="mt-1 text-amber-800">
+              Admin dapat mengunggah gambar stempel (OK, NG, PASSED, HOLD, dll.) melalui menu{" "}
+              <strong>Master Data &rarr; Master Stempel</strong>.
+            </p>
+          </div>
+        ) : (
+          <div
+            className={`grid grid-cols-1 gap-4 ${
+              hasAnnealStage || showAfterStagePicker ? "md:grid-cols-2" : ""
+            }`}
           >
-            Atur Stempel Profil Saya
-          </Link>
-        </div>
+            {/* PRIMARY / BEFORE RESULT STAMP PICKER */}
+            <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/25 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-md bg-blue-700 px-2.5 py-0.5 text-xs font-extrabold text-white">
+                  {hasAnnealStage
+                    ? "BEFORE ANNEAL"
+                    : showAfterStagePicker
+                      ? "BEFORE"
+                      : "RESULT (UTAMA)"}
+                </span>
+                {beforeResultSign && (
+                  <button
+                    type="button"
+                    onClick={() => setBeforeResultSign(null)}
+                    className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50"
+                  >
+                    Hapus Stempel
+                  </button>
+                )}
+              </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {/* BEFORE STAGE */}
-          <div className="space-y-2.5 rounded-xl border border-blue-200 bg-blue-50/30 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="rounded-md bg-blue-700 px-2.5 py-0.5 text-xs font-extrabold text-white">
-                {hasAnnealStage ? "BEFORE ANNEAL" : "BEFORE"}
-              </span>
-              {currentUser && (
-                <button
-                  type="button"
-                  onClick={() => applyCurrentUserToStage("before")}
-                  className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-white px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-50"
-                >
-                  <UserCheck className="h-3.5 w-3.5" />
-                  Gunakan Stempel Saya ({currentUser.username})
-                </button>
-              )}
+              {/* Preview Box (Exact Stamp-Only Result) */}
+              <div className="flex h-20 items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white p-2">
+                {beforeResultSign ? (
+                  <img
+                    src={beforeResultSign}
+                    alt="Preview Stempel Result"
+                    className="max-h-16 max-w-full object-contain"
+                  />
+                ) : (
+                  <span className="text-xs italic text-slate-400">
+                    Ketuk salah satu gambar stempel di bawah
+                  </span>
+                )}
+              </div>
+
+              {/* Visual Stamp Grid */}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {masters.stamps.map((st) => {
+                  const selected = beforeResultSign === st.imageUrl;
+                  return (
+                    <button
+                      key={`bef-st-${st.id}`}
+                      type="button"
+                      onClick={() => setBeforeResultSign(selected ? null : st.imageUrl)}
+                      className={`flex flex-col items-center gap-1.5 rounded-xl border-2 p-2 transition ${
+                        selected
+                          ? "border-blue-600 bg-blue-50 ring-2 ring-blue-500/30"
+                          : "border-slate-200 bg-white hover:border-blue-300"
+                      }`}
+                    >
+                      <div className="flex h-12 w-full items-center justify-center rounded-lg bg-[repeating-conic-gradient(#f1f5f9_0%_25%,#ffffff_0%_50%)] bg-[length:10px_10px] p-1">
+                        <img
+                          src={st.imageUrl}
+                          alt={st.label}
+                          className="max-h-10 max-w-full object-contain"
+                        />
+                      </div>
+                      <span className="truncate text-[11px] font-extrabold text-slate-800">
+                        {st.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { val: "", label: "Tanpa Label" },
-                { val: "OK", label: "OK" },
-                { val: "NG", label: "NG" },
-              ].map((opt) => (
-                <button
-                  key={`bef-${opt.val || "none"}`}
-                  type="button"
-                  onClick={() => setBeforeResultStatus(opt.val)}
-                  className={`rounded-lg border py-1.5 text-[11px] font-extrabold transition ${
-                    beforeResultStatus === opt.val
-                      ? opt.val === "NG"
-                        ? "border-red-600 bg-red-600 text-white"
-                        : opt.val === "OK"
-                          ? "border-blue-700 bg-blue-700 text-white"
-                          : "border-slate-800 bg-slate-800 text-white"
-                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            {/* AFTER RESULT STAMP PICKER (for Anneal templates or split Before/After mode) */}
+            {(hasAnnealStage || showAfterStagePicker) && (
+              <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/25 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-md bg-emerald-700 px-2.5 py-0.5 text-xs font-extrabold text-white">
+                    {hasAnnealStage ? "AFTER ANNEAL" : "AFTER"}
+                  </span>
+                  {afterResultSign && (
+                    <button
+                      type="button"
+                      onClick={() => setAfterResultSign(null)}
+                      className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50"
+                    >
+                      Hapus Stempel
+                    </button>
+                  )}
+                </div>
 
-            <select
-              defaultValue=""
-              onChange={(e) =>
-                handleSelectApprover(e.target.value, setBeforeResultByName, setBeforeResultSign, true)
-              }
-              className="w-full rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800"
-            >
-              <option value="">-- Muat Stempel User Terunggah (Before) --</option>
-              {masters.approvers.map((u) => (
-                <option key={`bef-u-${u.id}`} value={u.id}>
-                  {u.fullName} (@{u.username}) {u.stampUrl ? "✓ Stempel" : u.signatureUrl ? "✓ TTD" : "(Belum upload)"}
-                </option>
-              ))}
-            </select>
+                <div className="flex h-20 items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white p-2">
+                  {afterResultSign ? (
+                    <img
+                      src={afterResultSign}
+                      alt="Preview Stempel After"
+                      className="max-h-16 max-w-full object-contain"
+                    />
+                  ) : (
+                    <span className="text-xs italic text-slate-400">
+                      Ketuk salah satu gambar stempel di bawah
+                    </span>
+                  )}
+                </div>
 
-            <SignaturePad
-              label={hasAnnealStage ? "Gambar Stempel / TTD (Before Anneal)" : "Gambar Stempel / TTD (Before)"}
-              nameValue={beforeResultByName}
-              signValue={beforeResultSign}
-              onNameChange={setBeforeResultByName}
-              onSignChange={setBeforeResultSign}
-              compact
-            />
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {masters.stamps.map((st) => {
+                    const selected = afterResultSign === st.imageUrl;
+                    return (
+                      <button
+                        key={`aft-st-${st.id}`}
+                        type="button"
+                        onClick={() => setAfterResultSign(selected ? null : st.imageUrl)}
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border-2 p-2 transition ${
+                          selected
+                            ? "border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/30"
+                            : "border-slate-200 bg-white hover:border-emerald-300"
+                        }`}
+                      >
+                        <div className="flex h-12 w-full items-center justify-center rounded-lg bg-[repeating-conic-gradient(#f1f5f9_0%_25%,#ffffff_0%_50%)] bg-[length:10px_10px] p-1">
+                          <img
+                            src={st.imageUrl}
+                            alt={st.label}
+                            className="max-h-10 max-w-full object-contain"
+                          />
+                        </div>
+                        <span className="truncate text-[11px] font-extrabold text-slate-800">
+                          {st.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
-
-          {/* AFTER STAGE */}
-          <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/30 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="rounded-md bg-emerald-700 px-2.5 py-0.5 text-xs font-extrabold text-white">
-                {hasAnnealStage ? "AFTER ANNEAL" : "AFTER"}
-              </span>
-              {currentUser && (
-                <button
-                  type="button"
-                  onClick={() => applyCurrentUserToStage("after")}
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50"
-                >
-                  <UserCheck className="h-3.5 w-3.5" />
-                  Gunakan Stempel Saya ({currentUser.username})
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { val: "", label: "Tanpa Label" },
-                { val: "OK", label: "OK" },
-                { val: "NG", label: "NG" },
-              ].map((opt) => (
-                <button
-                  key={`aft-${opt.val || "none"}`}
-                  type="button"
-                  onClick={() => setAfterResultStatus(opt.val)}
-                  className={`rounded-lg border py-1.5 text-[11px] font-extrabold transition ${
-                    afterResultStatus === opt.val
-                      ? opt.val === "NG"
-                        ? "border-red-600 bg-red-600 text-white"
-                        : opt.val === "OK"
-                          ? "border-emerald-700 bg-emerald-700 text-white"
-                          : "border-slate-800 bg-slate-800 text-white"
-                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            <select
-              defaultValue=""
-              onChange={(e) =>
-                handleSelectApprover(e.target.value, setAfterResultByName, setAfterResultSign, true)
-              }
-              className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800"
-            >
-              <option value="">-- Muat Stempel User Terunggah (After) --</option>
-              {masters.approvers.map((u) => (
-                <option key={`aft-u-${u.id}`} value={u.id}>
-                  {u.fullName} (@{u.username}) {u.stampUrl ? "✓ Stempel" : u.signatureUrl ? "✓ TTD" : "(Belum upload)"}
-                </option>
-              ))}
-            </select>
-
-            <SignaturePad
-              label={hasAnnealStage ? "Gambar Stempel / TTD (After Anneal)" : "Gambar Stempel / TTD (After)"}
-              nameValue={afterResultByName}
-              signValue={afterResultSign}
-              onNameChange={setAfterResultByName}
-              onSignChange={setAfterResultSign}
-              compact
-            />
-          </div>
-        </div>
+        )}
       </section>
 
       {/* CARD 7: REMARK & APPROVER DROPDOWNS + DIGITAL SIGNATURES */}

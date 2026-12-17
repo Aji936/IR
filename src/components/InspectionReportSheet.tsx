@@ -61,46 +61,34 @@ function formatTimeColon(val: string | null | undefined): string {
 }
 
 /**
- * Displays ONLY the real uploaded stamp/signature PNG/JPG image (zero AI-generated stamps).
+ * Displays ONLY the chosen stamp image proportionally centered inside the Result box
+ * (NO user name, NO auto-date, NO extra text labels).
  */
-function ResultStageCell({
+function ResultStampOnlyBox({
   stageLabel,
-  status,
   signUrl,
-  byName,
+  showStageHeader,
 }: {
-  stageLabel: string;
-  status?: string | null;
+  stageLabel?: string;
   signUrl?: string | null;
-  byName?: string | null;
+  showStageHeader?: boolean;
 }) {
   return (
-    <div className="flex h-full flex-col items-center justify-between gap-0.5 px-0.5 py-0.5">
-      <div className="w-full border-b border-dotted border-slate-400 pb-[1px] text-center text-[6px] font-extrabold tracking-wide text-slate-800">
-        {stageLabel}
-      </div>
-      <div className="flex min-h-[38px] w-full flex-1 flex-col items-center justify-center gap-0.5">
+    <div className="flex h-full w-full flex-col items-center justify-center px-1 py-0.5">
+      {showStageHeader && stageLabel && (
+        <div className="w-full border-b border-dotted border-slate-400 pb-[1px] text-center text-[6px] font-extrabold tracking-wide text-slate-800">
+          {stageLabel}
+        </div>
+      )}
+      <div className="flex min-h-[42px] w-full flex-1 items-center justify-center">
         {signUrl ? (
           <img
             src={signUrl}
-            alt={`Stempel ${stageLabel}`}
-            className="mx-auto max-h-[34px] max-w-full object-contain"
+            alt={stageLabel ? `Stempel ${stageLabel}` : "Stempel Result"}
+            className="mx-auto max-h-[40px] max-w-full object-contain"
           />
-        ) : status ? (
-          <span
-            className={`text-[9px] font-black tracking-wide ${
-              status === "NG" ? "text-red-700" : "text-slate-900"
-            }`}
-          >
-            {status}
-          </span>
         ) : (
-          <span className="text-[6px] text-slate-300">&nbsp;</span>
-        )}
-        {byName && (
-          <span className="text-center text-[5.8px] font-bold leading-none text-slate-800">
-            {byName}
-          </span>
+          <span className="text-[6px] text-transparent">&nbsp;</span>
         )}
       </div>
     </div>
@@ -435,28 +423,40 @@ export default function InspectionReportSheet({
                   className="border-t-0 border-r-0 bg-slate-50 py-0.5 text-center font-bold"
                   style={{ fontSize: `${tinyFont}px` }}
                 >
-                  Result : ({hasAnnealStage ? "BEFORE / AFTER ANNEAL" : "BEFORE / AFTER"})
+                  {hasAnnealStage
+                    ? "Result : (BEFORE / AFTER ANNEAL)"
+                    : record.beforeResultSign && record.afterResultSign
+                      ? "Result : (BEFORE / AFTER)"
+                      : "Result :"}
                 </td>
               </tr>
               <tr style={{ height: `${rowH + 3}px` }}>
                 <td className="border-l-0 font-semibold">Humidity</td>
                 <td className="ir-thick-right text-center font-semibold">{record.humidity}</td>
-                <td rowSpan={2} className="border-b-0 p-0 align-top">
-                  <ResultStageCell
-                    stageLabel={hasAnnealStage ? "BEFORE ANNEAL" : "BEFORE"}
-                    status={record.beforeResultStatus}
-                    signUrl={record.beforeResultSign}
-                    byName={record.beforeResultByName}
-                  />
-                </td>
-                <td rowSpan={2} className="border-r-0 border-b-0 p-0 align-top">
-                  <ResultStageCell
-                    stageLabel={hasAnnealStage ? "AFTER ANNEAL" : "AFTER"}
-                    status={record.afterResultStatus}
-                    signUrl={record.afterResultSign}
-                    byName={record.afterResultByName}
-                  />
-                </td>
+                {hasAnnealStage || (record.beforeResultSign && record.afterResultSign) ? (
+                  <>
+                    <td rowSpan={2} className="border-b-0 p-0 align-middle">
+                      <ResultStampOnlyBox
+                        stageLabel={hasAnnealStage ? "BEFORE ANNEAL" : "BEFORE"}
+                        signUrl={record.beforeResultSign}
+                        showStageHeader
+                      />
+                    </td>
+                    <td rowSpan={2} className="border-r-0 border-b-0 p-0 align-middle">
+                      <ResultStampOnlyBox
+                        stageLabel={hasAnnealStage ? "AFTER ANNEAL" : "AFTER"}
+                        signUrl={record.afterResultSign}
+                        showStageHeader
+                      />
+                    </td>
+                  </>
+                ) : (
+                  <td colSpan={2} rowSpan={2} className="border-r-0 border-b-0 p-0 align-middle">
+                    <ResultStampOnlyBox
+                      signUrl={record.beforeResultSign || record.afterResultSign}
+                    />
+                  </td>
+                )}
               </tr>
               <tr style={{ height: `${rowH + 3}px` }}>
                 <td className="border-b-0 border-l-0 font-semibold">Sampling Time</td>

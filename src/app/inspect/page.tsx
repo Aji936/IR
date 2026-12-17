@@ -72,7 +72,7 @@ export default async function InspectPage({
   }
 
   // Otherwise load the full Inspection Input Form pre-selected to the requested Master Part folder
-  const [currentUser, parts, materials, customers, molds, grades, machines, approvers] =
+  const [currentUser, parts, materials, customers, molds, grades, machines, stamps, approvers] =
     await Promise.all([
       getCurrentUser(),
       prisma.partTemplate.findMany({
@@ -89,6 +89,10 @@ export default async function InspectPage({
       prisma.masterMold.findMany({ orderBy: { moldNo: "asc" } }),
       prisma.masterGrade.findMany({ orderBy: { gradeName: "asc" } }),
       prisma.masterMachine.findMany({ orderBy: { machineNo: "asc" } }),
+      prisma.masterStamp.findMany({
+        where: { isActive: true },
+        orderBy: [{ label: "asc" }, { createdAt: "desc" }],
+      }),
       prisma.user.findMany({
         where: { isActive: true },
         orderBy: { fullName: "asc" },
@@ -121,6 +125,7 @@ export default async function InspectPage({
     molds,
     grades,
     machines,
+    stamps,
     approvers,
   };
 

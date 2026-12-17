@@ -14,6 +14,7 @@ import {
   Ruler,
 } from "lucide-react";
 import BackButton from "@/components/BackButton";
+import PartFileImportZone from "@/components/PartFileImportZone";
 import { PartTemplateDTO } from "@/lib/types";
 
 export default function AdminPartsPage() {
@@ -98,6 +99,9 @@ export default function AdminPartsPage() {
           Tambah Master Part Baru
         </Link>
       </div>
+
+      {/* Drag & Drop Excel / PDF Auto-Import Zone */}
+      <PartFileImportZone onImported={() => loadParts(query)} />
 
       {/* Search Bar */}
       <div className="flex gap-2">

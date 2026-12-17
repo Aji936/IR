@@ -24,7 +24,7 @@ export default async function EditInspectionPage({
 }) {
   const { id } = await params;
 
-  const [currentUser, record, parts, materials, customers, molds, grades, machines, approvers] =
+  const [currentUser, record, parts, materials, customers, molds, grades, machines, stamps, approvers] =
     await Promise.all([
       getCurrentUser(),
       prisma.inspectionRecord.findUnique({ where: { id } }),
@@ -42,6 +42,10 @@ export default async function EditInspectionPage({
       prisma.masterMold.findMany({ orderBy: { moldNo: "asc" } }),
       prisma.masterGrade.findMany({ orderBy: { gradeName: "asc" } }),
       prisma.masterMachine.findMany({ orderBy: { machineNo: "asc" } }),
+      prisma.masterStamp.findMany({
+        where: { isActive: true },
+        orderBy: [{ label: "asc" }, { createdAt: "desc" }],
+      }),
       prisma.user.findMany({
         where: { isActive: true },
         orderBy: { fullName: "asc" },
@@ -88,6 +92,7 @@ export default async function EditInspectionPage({
     molds,
     grades,
     machines,
+    stamps,
     approvers,
   };
 

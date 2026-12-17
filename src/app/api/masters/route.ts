@@ -7,12 +7,13 @@ export async function GET() {
   if (auth.error) return auth.error;
 
   try {
-    const [materials, customers, molds, grades, machines, approvers] = await Promise.all([
+    const [materials, customers, molds, grades, machines, stamps, approvers] = await Promise.all([
       prisma.masterMaterial.findMany({ orderBy: [{ materialName: "asc" }, { grade: "asc" }] }),
       prisma.masterCustomer.findMany({ orderBy: { name: "asc" } }),
       prisma.masterMold.findMany({ orderBy: { moldNo: "asc" } }),
       prisma.masterGrade.findMany({ orderBy: { gradeName: "asc" } }),
       prisma.masterMachine.findMany({ orderBy: { machineNo: "asc" } }),
+      prisma.masterStamp.findMany({ where: { isActive: true }, orderBy: [{ label: "asc" }, { createdAt: "desc" }] }),
       prisma.user.findMany({
         where: { isActive: true },
         orderBy: { fullName: "asc" },
@@ -26,6 +27,7 @@ export async function GET() {
           canCheck: true,
           canApprove: true,
           signatureUrl: true,
+          stampUrl: true,
           stampText: true,
           isActive: true,
         },
@@ -38,6 +40,7 @@ export async function GET() {
       molds,
       grades,
       machines,
+      stamps,
       approvers,
     });
   } catch (err) {

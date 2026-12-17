@@ -158,12 +158,21 @@ export interface MasterMachineDTO {
   location?: string | null;
 }
 
+export interface MasterStampDTO {
+  id: string;
+  label: string;
+  imageUrl: string;
+  category?: string | null;
+  isActive: boolean;
+}
+
 export interface MasterBundleDTO {
   materials: MasterMaterialDTO[];
   customers: MasterCustomerDTO[];
   molds: MasterMoldDTO[];
   grades: MasterGradeDTO[];
   machines: MasterMachineDTO[];
+  stamps: MasterStampDTO[];
   approvers: UserDTO[];
 }
 

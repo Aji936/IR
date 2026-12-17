@@ -32,6 +32,10 @@ export async function GET(
         return NextResponse.json(
           await prisma.masterMachine.findMany({ orderBy: { machineNo: "asc" } })
         );
+      case "stamps":
+        return NextResponse.json(
+          await prisma.masterStamp.findMany({ orderBy: [{ label: "asc" }, { createdAt: "desc" }] })
+        );
       default:
         return NextResponse.json({ error: "Unknown master entity" }, { status: 404 });
     }
@@ -97,6 +101,25 @@ export async function POST(
             machineNo: String(body.machineNo ?? "").trim(),
             tonnage: body.tonnage ? String(body.tonnage).trim() : null,
             location: body.location ? String(body.location).trim() : null,
+          },
+        });
+        return NextResponse.json(created, { status: 201 });
+      }
+      case "stamps": {
+        const label = String(body.label ?? "").trim();
+        const imageUrl = String(body.imageUrl ?? "").trim();
+        if (!label || !imageUrl) {
+          return NextResponse.json(
+            { error: "Label stempel dan gambar stempel wajib diisi." },
+            { status: 400 }
+          );
+        }
+        const created = await prisma.masterStamp.create({
+          data: {
+            label,
+            imageUrl,
+            category: body.category ? String(body.category).trim() : null,
+            isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
           },
         });
         return NextResponse.json(created, { status: 201 });
